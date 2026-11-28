@@ -1,15 +1,17 @@
+
 import prisma from "../config/prisma";
 
 /* =========================================================
-   GET AVAILABLE SUPPLY CHAIN PARTNERS
+   GET ELIGIBLE SUPPLY CHAIN PARTNERS
 ========================================================= */
 
-export const getSupplyChainPartners = async (companyId: string) => {
+export const getSupplyChainPartners = async (
+  companyId: string
+) => {
   const currentCompany = await prisma.company.findUnique({
-    where: {
-      id: companyId,
-    },
+    where: { id: companyId },
     select: {
+      id: true,
       companyType: true,
     },
   });
@@ -18,22 +20,42 @@ export const getSupplyChainPartners = async (companyId: string) => {
     throw new Error("Company not found");
   }
 
-  /*
-   * For now we return active companies other than
-   * the logged-in company.
-   *
-   * Later we can enforce the exact business hierarchy:
-   *
-   * PHARMA -> WHOLESALER
-   * WHOLESALER -> RETAILER
-   */
+  let eligibleSupplierTypes: string[] = [];
+
+  switch (currentCompany.companyType) {
+    case "RETAILER":
+      eligibleSupplierTypes = ["WHOLESALER"];
+      break;
+
+    case "WHOLESALER":
+      eligibleSupplierTypes = ["PHARMA"];
+      break;
+
+    case "PHARMA":
+      // Pharma can select another active Pharma supplier.
+      // A dedicated upstream supplier relationship can
+      // replace this rule when that relationship is defined.
+      eligibleSupplierTypes = ["PHARMA"];
+      break;
+
+    default:
+      eligibleSupplierTypes = [];
+  }
+
+  if (eligibleSupplierTypes.length === 0) {
+    return [];
+  }
 
   return prisma.company.findMany({
     where: {
       id: {
         not: companyId,
       },
+      companyType: {
+        in: eligibleSupplierTypes as any,
+      },
       status: "ACTIVE",
+      isVerified: true,
     },
     select: {
       id: true,
@@ -54,40 +76,23 @@ export const getSupplyChainPartners = async (companyId: string) => {
 
 export const getSupplierCatalog = async (
   companyId: string,
-  supplierCompanyId: string,
+  supplierCompanyId: string
 ) => {
-  /* -----------------------------------------
-     Make sure supplier exists and is active
-  ----------------------------------------- */
+  const eligibleSuppliers = await getSupplyChainPartners(companyId);
 
-  const supplier = await prisma.company.findFirst({
-    where: {
-      id: supplierCompanyId,
-      status: "ACTIVE",
-    },
-    select: {
-      id: true,
-      companyName: true,
-      companyType: true,
-      city: true,
-      state: true,
-    },
-  });
+  const supplier = eligibleSuppliers.find(
+    (company) => company.id === supplierCompanyId
+  );
 
   if (!supplier) {
-    return null;
+    throw new Error("This company is not an eligible supplier");
   }
-
-  /* -----------------------------------------
-     Get supplier medicines
-  ----------------------------------------- */
 
   const medicines = await prisma.medicine.findMany({
     where: {
       companyId: supplierCompanyId,
       isActive: true,
     },
-
     select: {
       id: true,
       medicineName: true,
@@ -95,14 +100,12 @@ export const getSupplierCatalog = async (
       strength: true,
       dosageForm: true,
       description: true,
-
       category: {
         select: {
           id: true,
           name: true,
         },
       },
-
       batches: {
         select: {
           id: true,
@@ -111,13 +114,11 @@ export const getSupplierCatalog = async (
           expiryDate: true,
           mrp: true,
         },
-
         orderBy: {
           expiryDate: "asc",
         },
       },
     },
-
     orderBy: {
       medicineName: "asc",
     },

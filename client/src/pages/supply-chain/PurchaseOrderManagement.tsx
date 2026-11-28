@@ -476,9 +476,8 @@ export default function PurchaseOrderManagement() {
         ===================================================== */}
         {toastMessage && (
           <div
-            className={`fixed top-6 right-6 z-[100] flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-xl text-white text-sm font-semibold transition-all ${
-              toastType === "success" ? "bg-slate-900 border border-slate-700" : "bg-red-600"
-            }`}
+            className={`fixed top-6 right-6 z-[100] flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-xl text-white text-sm font-semibold transition-all ${toastType === "success" ? "bg-slate-900 border border-slate-700" : "bg-red-600"
+              }`}
           >
             {toastType === "success" ? (
               <CheckCircle2 size={18} className="text-emerald-400" />
@@ -497,9 +496,8 @@ export default function PurchaseOrderManagement() {
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-bold text-slate-900">Purchase Orders</h1>
               <span
-                className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider ${
-                  isPharma ? "bg-purple-100 text-purple-700" : "bg-blue-100 text-blue-700"
-                }`}
+                className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider ${isPharma ? "bg-purple-100 text-purple-700" : "bg-blue-100 text-blue-700"
+                  }`}
               >
                 {isPharma ? "Pharma Supplier Center" : "Wholesale Buyer Center"}
               </span>
@@ -511,14 +509,14 @@ export default function PurchaseOrderManagement() {
             </p>
           </div>
 
-          {!isPharma && (
+          {userRole !== "SUPER_ADMIN" && (
             <button
               type="button"
               onClick={openCreatePurchaseOrder}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
             >
               <Plus size={18} />
-              Create Purchase Request
+              Create Purchase
             </button>
           )}
         </div>
@@ -1026,10 +1024,10 @@ export default function PurchaseOrderManagement() {
                                 prev.map((item, i) =>
                                   i === idx
                                     ? {
-                                        ...item,
-                                        batchId: bId,
-                                        unitPrice: selectedBatch?.mrp ? Number(selectedBatch.mrp) : item.unitPrice,
-                                      }
+                                      ...item,
+                                      batchId: bId,
+                                      unitPrice: selectedBatch?.mrp ? Number(selectedBatch.mrp) : item.unitPrice,
+                                    }
                                     : item
                                 )
                               );
@@ -1141,9 +1139,9 @@ export default function PurchaseOrderManagement() {
                           <span className="text-base font-bold text-emerald-700">
                             {formatCurrency(
                               inp.approvedQuantity *
-                                inp.unitPrice *
-                                (1 - inp.discountPercent / 100) *
-                                (1 + inp.gstPercent / 100)
+                              inp.unitPrice *
+                              (1 - inp.discountPercent / 100) *
+                              (1 + inp.gstPercent / 100)
                             )}
                           </span>
                         </div>
@@ -1360,27 +1358,24 @@ export default function PurchaseOrderManagement() {
                   <div key={step} className="flex flex-1 items-center">
                     <div className="flex items-center">
                       <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold ${
-                          createStep >= step
+                        className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold ${createStep >= step
                             ? "bg-blue-600 text-white"
                             : "bg-slate-100 text-slate-400"
-                        }`}
+                          }`}
                       >
                         {step}
                       </div>
                       <span
-                        className={`ml-2 hidden text-xs font-bold sm:block ${
-                          createStep >= step ? "text-blue-600" : "text-slate-400"
-                        }`}
+                        className={`ml-2 hidden text-xs font-bold sm:block ${createStep >= step ? "text-blue-600" : "text-slate-400"
+                          }`}
                       >
                         {step === 1 ? "Supplier" : step === 2 ? "Medicine" : step === 3 ? "Details" : "Review"}
                       </span>
                     </div>
                     {step !== 4 && (
                       <div
-                        className={`mx-3 h-px flex-1 ${
-                          createStep > step ? "bg-blue-600" : "bg-slate-200"
-                        }`}
+                        className={`mx-3 h-px flex-1 ${createStep > step ? "bg-blue-600" : "bg-slate-200"
+                          }`}
                       />
                     )}
                   </div>
@@ -1406,11 +1401,10 @@ export default function PurchaseOrderManagement() {
                           key={sup.id}
                           type="button"
                           onClick={() => handleSelectSupplier(sup)}
-                          className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${
-                            selectedSupplier?.id === sup.id
+                          className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${selectedSupplier?.id === sup.id
                               ? "border-blue-500 bg-blue-50/50 ring-2 ring-blue-100"
                               : "border-slate-200 hover:border-blue-300"
-                          }`}
+                            }`}
                         >
                           <Building2 className="text-blue-600 shrink-0 mt-0.5" size={20} />
                           <div>
@@ -1446,11 +1440,10 @@ export default function PurchaseOrderManagement() {
                           key={med.id}
                           type="button"
                           onClick={() => setSelectedMedicine(med)}
-                          className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${
-                            selectedMedicine?.id === med.id
+                          className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${selectedMedicine?.id === med.id
                               ? "border-blue-500 bg-blue-50/50 ring-2 ring-blue-100"
                               : "border-slate-200 hover:border-blue-300"
-                          }`}
+                            }`}
                         >
                           <Package className="text-emerald-600 shrink-0 mt-0.5" size={20} />
                           <div>
