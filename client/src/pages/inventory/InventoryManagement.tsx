@@ -1148,7 +1148,7 @@ function KpiCard({
 function StockStatus({
   status,
 }: {
-  status: "HEALTHY" | "LOW" | "OUT_OF_STOCK";
+  status: "HEALTHY" | "LOW" | "CRITICAL" | "OUT_OF_STOCK";
 }) {
   const config = {
     HEALTHY: {
@@ -1159,6 +1159,11 @@ function StockStatus({
     LOW: {
       label: "Low Stock",
       className: "bg-amber-100 text-amber-700",
+    },
+
+    CRITICAL: {
+      label: "Critical",
+      className: "bg-red-100 text-red-700",
     },
 
     OUT_OF_STOCK: {

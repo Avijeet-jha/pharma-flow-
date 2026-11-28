@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback, type ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import * as XLSX from "xlsx";
 import {
   Search, Plus, X, ChevronLeft, ChevronRight, Package, Clock, CheckCircle2,
   Truck, FileText, Building2, AlertCircle, Loader2, Check, Send, ShieldCheck,
@@ -13,13 +14,14 @@ import {
   sendPurchaseOrderPaymentReminder,
   getPurchaseOrderSuppliers,
   getSupplierMedicineCatalog,
-  createPurchaseRequest,
+  createPurchaseOrder,
   type Supplier,
   type Medicine,
   type BatchOption,
   type PurchaseOrder,
   type AvailabilityData,
 } from "../../services/purchaseOrder.service";
+
 
 type ConfirmItemInput = {
   purchaseOrderItemId: string;
@@ -31,6 +33,13 @@ type ConfirmItemInput = {
   unitPrice: number;
   discountPercent: number;
   gstPercent: number;
+};
+
+type CreateOrderLine = {
+  id: string;
+  medicineId: string;
+  medicineName: string;
+  quantity: string;
 };
 
 function getCompanyId() {
@@ -102,6 +111,7 @@ function getStatusClass(status?: string) {
   }
 }
 
+
 export default function PurchaseOrderManagement() {
   const navigate = useNavigate();
   const userRole = getUserRole();
@@ -159,23 +169,40 @@ export default function PurchaseOrderManagement() {
   const [sendingReminderId, setSendingReminderId] = useState<string | null>(null);
 
   /* =========================================================
-     CREATE PURCHASE REQUEST (Wholesaler)
-  ========================================================= */
+   CREATE PURCHASE ORDER
+========================================================= */
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createStep, setCreateStep] = useState(1);
+
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loadingSuppliers, setLoadingSuppliers] = useState(false);
-  const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
-  const [supplierMedicines, setSupplierMedicines] = useState<Medicine[]>([]);
+
+  const [selectedSupplier, setSelectedSupplier] =
+    useState<Supplier | null>(null);
+
+  const [supplierMedicines, setSupplierMedicines] =
+    useState<Medicine[]>([]);
+
   const [loadingMedicines, setLoadingMedicines] = useState(false);
-  const [selectedMedicine, setSelectedMedicine] = useState<Medicine | null>(null);
-  const [quantity, setQuantity] = useState("");
+
+  const [orderLines, setOrderLines] =
+    useState<CreateOrderLine[]>([]);
+
+  const [manualMedicineId, setManualMedicineId] = useState("");
+  const [manualQuantity, setManualQuantity] = useState("");
+
   const [requirement, setRequirement] = useState("");
   const [preferredDeliveryDate, setPreferredDeliveryDate] = useState("");
+
   const [submittingRequest, setSubmittingRequest] = useState(false);
+
   const [submitError, setSubmitError] = useState("");
   const [submitSuccess, setSubmitSuccess] = useState("");
+
+  const [importMessage, setImportMessage] = useState("");
+  const [importError, setImportError] = useState("");
+
 
   /* =========================================================
      FETCH PURCHASE ORDERS
@@ -201,6 +228,305 @@ export default function PurchaseOrderManagement() {
 
     return () => window.clearTimeout(timer);
   }, [fetchPurchaseOrders]);
+
+  const closeCreatePurchaseOrder = () => {
+    if (submittingRequest) return;
+    setShowCreateModal(false);
+    setCreateStep(1);
+    setSelectedSupplier(null);
+    setSupplierMedicines([]);
+    setOrderLines([]);
+    setManualMedicineId("");
+    setManualQuantity("");
+    setRequirement("");
+    setPreferredDeliveryDate("");
+    setSubmitError("");
+    setSubmitSuccess("");
+    setImportMessage("");
+    setImportError("");
+  };
+
+  const openCreatePurchaseOrder = async () => {
+    setShowCreateModal(true);
+    setCreateStep(1);
+    setSelectedSupplier(null);
+    setSupplierMedicines([]);
+    setOrderLines([]);
+    setSubmitError("");
+    setSubmitSuccess("");
+    setImportMessage("");
+    setImportError("");
+
+    try {
+      setLoadingSuppliers(true);
+      setSuppliers(await getPurchaseOrderSuppliers());
+    } catch (error) {
+      console.error("Failed to load suppliers:", error);
+      setSuppliers([]);
+      showToast(error instanceof Error ? error.message : "Failed to load suppliers", "error");
+    } finally {
+      setLoadingSuppliers(false);
+    }
+  };
+
+  const handleSelectSupplier = async (supplier: Supplier) => {
+    setSelectedSupplier(supplier);
+    setSupplierMedicines([]);
+    setOrderLines([]);
+    setCreateStep(2);
+    setSubmitError("");
+    setSubmitSuccess("");
+
+    try {
+      setLoadingMedicines(true);
+      setSupplierMedicines(await getSupplierMedicineCatalog(supplier.id));
+    } catch (error) {
+      console.error("Failed to load supplier medicines:", error);
+      setSupplierMedicines([]);
+      showToast(error instanceof Error ? error.message : "Failed to load supplier catalogue", "error");
+    } finally {
+      setLoadingMedicines(false);
+    }
+  };
+
+  const addManualMedicine = () => {
+    const medicine = supplierMedicines.find((item) => item.id === manualMedicineId);
+    const quantity = Number(manualQuantity);
+
+    if (!medicine) {
+      setSubmitError("Please select a medicine.");
+      return;
+    }
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      setSubmitError("Please enter a valid whole-number quantity.");
+      return;
+    }
+
+    setOrderLines((previous) => {
+      const existing = previous.find((line) => line.medicineId === medicine.id);
+      if (existing) {
+        return previous.map((line) =>
+          line.medicineId === medicine.id
+            ? { ...line, quantity: String(Number(line.quantity) + quantity) }
+            : line
+        );
+      }
+      return [
+        ...previous,
+        {
+          id: crypto.randomUUID(),
+          medicineId: medicine.id,
+          medicineName: medicine.medicineName,
+          quantity: String(quantity),
+        },
+      ];
+    });
+    setManualMedicineId("");
+    setManualQuantity("");
+    setSubmitError("");
+  };
+
+  const updateOrderLine = (
+    lineId: string,
+    field: "medicineId" | "quantity",
+    value: string
+  ) => {
+    setOrderLines((previous) =>
+      previous.map((line) => {
+        if (line.id !== lineId) return line;
+        if (field === "medicineId") {
+          const medicine = supplierMedicines.find((item) => item.id === value);
+          return {
+            ...line,
+            medicineId: value,
+            medicineName: medicine?.medicineName || line.medicineName,
+          };
+        }
+        return { ...line, quantity: value };
+      })
+    );
+  };
+
+  const removeOrderLine = (lineId: string) => {
+    setOrderLines((previous) => previous.filter((line) => line.id !== lineId));
+  };
+
+  const handlePurchaseFileImport = async (
+    event: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setImportMessage("");
+    setImportError("");
+
+    try {
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      if (!sheet) {
+        throw new Error("The uploaded file does not contain a worksheet.");
+      }
+
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+        defval: "",
+        raw: false,
+      });
+
+      if (rows.length === 0) {
+        throw new Error("The uploaded file contains no data.");
+      }
+
+      const imported: CreateOrderLine[] = [];
+      const errors: string[] = [];
+
+      rows.forEach((row, index) => {
+        const normalized = Object.entries(row).reduce<Record<string, unknown>>(
+          (result, [key, value]) => {
+            result[key.trim().toLowerCase().replace(/[_\s-]+/g, "")] = value;
+            return result;
+          },
+          {}
+        );
+
+        const medicineName = String(
+          normalized.medicinename ||
+            normalized.medicine ||
+            normalized.name ||
+            ""
+        ).trim();
+        const quantity = Number(
+          normalized.quantity ||
+            normalized.qty ||
+            normalized.units
+        );
+
+        if (!medicineName) {
+          errors.push(`Row ${index + 2}: medicine name is missing`);
+          return;
+        }
+        if (!Number.isInteger(quantity) || quantity <= 0) {
+          errors.push(`Row ${index + 2}: quantity must be a positive whole number`);
+          return;
+        }
+
+        const medicine = supplierMedicines.find(
+          (item) =>
+            item.medicineName.trim().toLowerCase() === medicineName.toLowerCase()
+        );
+        if (!medicine) {
+          errors.push(
+            `Row ${index + 2}: "${medicineName}" is not in this supplier's catalogue`
+          );
+          return;
+        }
+
+        const existing = imported.find(
+          (line) => line.medicineId === medicine.id
+        );
+        if (existing) {
+          existing.quantity = String(
+            Number(existing.quantity) + quantity
+          );
+        } else {
+          imported.push({
+            id: crypto.randomUUID(),
+            medicineId: medicine.id,
+            medicineName: medicine.medicineName,
+            quantity: String(quantity),
+          });
+        }
+      });
+
+      if (imported.length === 0) {
+        throw new Error(errors.join("\n") || "No valid medicines were found.");
+      }
+
+      setOrderLines((previous) => {
+        const merged = [...previous];
+        imported.forEach((line) => {
+          const existing = merged.find(
+            (item) => item.medicineId === line.medicineId
+          );
+          if (existing) {
+            existing.quantity = String(
+              Number(existing.quantity) + Number(line.quantity)
+            );
+          } else {
+            merged.push(line);
+          }
+        });
+        return merged;
+      });
+
+      setImportMessage(
+        `Imported ${imported.length} medicine item(s).${errors.length ? " Some rows were skipped." : ""}`
+      );
+      if (errors.length) {
+        setImportError(errors.join("\n"));
+      }
+    } catch (error) {
+      console.error("Purchase file import failed:", error);
+      setImportError(
+        error instanceof Error ? error.message : "Failed to import file"
+      );
+    }
+  };
+
+  const submitPurchaseRequest = async () => {
+    if (!selectedSupplier) {
+      setSubmitError("Please select a supplier.");
+      return;
+    }
+    if (orderLines.length === 0) {
+      setSubmitError("Please add at least one medicine.");
+      return;
+    }
+
+    const invalidLine = orderLines.find(
+      (line) =>
+        !line.medicineId ||
+        !Number.isInteger(Number(line.quantity)) ||
+        Number(line.quantity) <= 0
+    );
+    if (invalidLine) {
+      setSubmitError("All medicines must have a valid positive quantity.");
+      return;
+    }
+
+    try {
+      setSubmittingRequest(true);
+      setSubmitError("");
+      setSubmitSuccess("");
+
+      await createPurchaseOrder({
+        sellerCompanyId: selectedSupplier.id,
+        expectedDate: preferredDeliveryDate || undefined,
+        notes: requirement.trim() || undefined,
+        items: orderLines.map((line) => ({
+          medicineId: line.medicineId,
+          quantity: Number(line.quantity),
+        })),
+      });
+
+      setSubmitSuccess("Purchase order submitted successfully.");
+      showToast("Purchase order submitted successfully!");
+      await fetchPurchaseOrders();
+      window.setTimeout(closeCreatePurchaseOrder, 700);
+    } catch (error) {
+      console.error("Failed to submit purchase order:", error);
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "Failed to submit purchase order"
+      );
+    } finally {
+      setSubmittingRequest(false);
+    }
+  };
+
+
+
 
   /* =========================================================
      CHECK STOCK AVAILABILITY (1/3 Rule)
@@ -340,95 +666,6 @@ export default function PurchaseOrderManagement() {
       showToast(error instanceof Error ? error.message : "Failed to send reminder", "error");
     } finally {
       setSendingReminderId(null);
-    }
-  };
-
-  /* =========================================================
-     FETCH SUPPLIERS (For Wholesaler request)
-  ========================================================= */
-
-  const fetchSuppliers = async () => {
-    try {
-      setLoadingSuppliers(true);
-      setSuppliers(await getPurchaseOrderSuppliers());
-    } catch (error) {
-      console.error("Failed to fetch suppliers:", error);
-      setSuppliers([]);
-      showToast(error instanceof Error ? error.message : "Failed to fetch suppliers", "error");
-    } finally {
-      setLoadingSuppliers(false);
-    }
-  };
-
-  const fetchSupplierCatalog = async (supplierId: string) => {
-    try {
-      setLoadingMedicines(true);
-      setSupplierMedicines(await getSupplierMedicineCatalog(supplierId));
-    } catch (error) {
-      console.error("Failed to fetch catalog:", error);
-      setSupplierMedicines([]);
-      showToast(error instanceof Error ? error.message : "Failed to fetch supplier catalog", "error");
-    } finally {
-      setLoadingMedicines(false);
-    }
-  };
-
-  const openCreatePurchaseOrder = () => {
-    setCreateStep(1);
-    setSelectedSupplier(null);
-    setSelectedMedicine(null);
-    setSupplierMedicines([]);
-    setQuantity("");
-    setRequirement("");
-    setPreferredDeliveryDate("");
-    setSubmitError("");
-    setSubmitSuccess("");
-    setSubmittingRequest(false);
-    setShowCreateModal(true);
-    void fetchSuppliers();
-  };
-
-  const closeCreatePurchaseOrder = () => {
-    if (submittingRequest) return;
-    setShowCreateModal(false);
-  };
-
-  const handleSelectSupplier = (supplier: Supplier) => {
-    setSelectedSupplier(supplier);
-    setSelectedMedicine(null);
-    setSupplierMedicines([]);
-    void fetchSupplierCatalog(supplier.id);
-  };
-
-  const submitPurchaseRequest = async () => {
-    try {
-      setSubmittingRequest(true);
-      setSubmitError("");
-      setSubmitSuccess("");
-
-      if (!selectedSupplier) throw new Error("Please select a supplier.");
-      if (!selectedMedicine) throw new Error("Please select a medicine.");
-
-      const parsedQuantity = Number(quantity);
-      if (!quantity || !Number.isInteger(parsedQuantity) || parsedQuantity <= 0) {
-        throw new Error("Please enter a valid whole number greater than 0.");
-      }
-
-      const result = await createPurchaseRequest({
-        sellerCompanyId: selectedSupplier.id,
-        preferredDeliveryDate: preferredDeliveryDate || undefined,
-        requirement: requirement.trim() || undefined,
-        items: [{ medicineId: selectedMedicine.id, requestedQuantity: parsedQuantity }],
-      });
-
-      setSubmitSuccess(result.message || "Purchase request sent successfully.");
-      showToast("Purchase request sent successfully!");
-      await fetchPurchaseOrders();
-      setTimeout(() => setShowCreateModal(false), 1200);
-    } catch (err: unknown) {
-      setSubmitError(err instanceof Error ? err.message : "Failed to send purchase request");
-    } finally {
-      setSubmittingRequest(false);
     }
   };
 
@@ -1328,261 +1565,574 @@ export default function PurchaseOrderManagement() {
         </div>
       )}
 
+
       {/* =======================================================
-          MODAL 4: CREATE PURCHASE REQUEST (WHOLESALER)
+      MODAL 4: CREATE PURCHASE ORDER
       ======================================================= */}
+
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-          <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+          <div className="max-h-[94vh] w-full max-w-5xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+
+            {/* HEADER */}
+
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">Create Purchase Request</h2>
+                <h2 className="text-xl font-bold text-slate-900">
+                  Create Purchase Order
+                </h2>
+
                 <p className="mt-1 text-sm text-slate-500">
-                  Request medicine from a Pharma manufacturer.
+                  Choose a supplier and add medicines manually or import a file.
                 </p>
               </div>
+
               <button
                 type="button"
                 disabled={submittingRequest}
                 onClick={closeCreatePurchaseOrder}
-                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed"
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 disabled:opacity-40"
               >
                 <X size={20} />
               </button>
             </div>
 
-            {/* Steps */}
+            {/* STEP INDICATOR */}
+
             <div className="border-b border-slate-200 px-6 py-4">
-              <div className="flex items-center justify-between">
-                {[1, 2, 3, 4].map((step) => (
-                  <div key={step} className="flex flex-1 items-center">
-                    <div className="flex items-center">
-                      <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold ${createStep >= step
-                            ? "bg-blue-600 text-white"
-                            : "bg-slate-100 text-slate-400"
-                          }`}
-                      >
-                        {step}
-                      </div>
-                      <span
-                        className={`ml-2 hidden text-xs font-bold sm:block ${createStep >= step ? "text-blue-600" : "text-slate-400"
-                          }`}
-                      >
-                        {step === 1 ? "Supplier" : step === 2 ? "Medicine" : step === 3 ? "Details" : "Review"}
-                      </span>
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { number: 1, label: "Choose Supplier" },
+                  { number: 2, label: "Add Medicines" },
+                  { number: 3, label: "Review & Submit" },
+                ].map((step) => (
+                  <div
+                    key={step.number}
+                    className={`rounded-xl border p-3 text-center ${createStep === step.number
+                      ? "border-blue-500 bg-blue-50"
+                      : createStep > step.number
+                        ? "border-emerald-200 bg-emerald-50"
+                        : "border-slate-200 bg-slate-50"
+                      }`}
+                  >
+                    <div className="text-xs font-bold">
+                      STEP {step.number}
                     </div>
-                    {step !== 4 && (
-                      <div
-                        className={`mx-3 h-px flex-1 ${createStep > step ? "bg-blue-600" : "bg-slate-200"
-                          }`}
-                      />
-                    )}
+
+                    <div className="mt-1 text-sm font-semibold">
+                      {step.label}
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Content */}
-            <div className="max-h-[58vh] overflow-y-auto p-6">
+            {/* MODAL BODY */}
+
+            <div className="max-h-[62vh] overflow-y-auto p-6">
+
+              {/* STEP 1: SUPPLIER */}
+
               {createStep === 1 && (
                 <div>
-                  <h3 className="text-base font-bold text-slate-900 mb-1">Select Pharma Supplier</h3>
-                  <p className="text-xs text-slate-500 mb-4">Choose from verified pharma partners.</p>
+                  <h3 className="mb-1 text-base font-bold text-slate-900">
+                    Select your supplier
+                  </h3>
+
+                  <p className="mb-5 text-sm text-slate-500">
+                    Select the company from which you want to purchase medicines.
+                  </p>
 
                   {loadingSuppliers ? (
-                    <div className="flex min-h-[180px] items-center justify-center text-slate-400 text-sm">
-                      <Loader2 size={18} className="animate-spin mr-2" /> Loading suppliers...
+                    <div className="flex min-h-[180px] items-center justify-center text-sm text-slate-500">
+                      <Loader2 size={20} className="mr-2 animate-spin" />
+                      Loading eligible suppliers...
+                    </div>
+                  ) : suppliers.length === 0 ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">
+                      No eligible suppliers are currently available for your company.
+                      Please check your company verification and supplier setup.
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {suppliers.map((sup) => (
+                      {suppliers.map((supplier) => (
                         <button
-                          key={sup.id}
+                          key={supplier.id}
                           type="button"
-                          onClick={() => handleSelectSupplier(sup)}
-                          className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${selectedSupplier?.id === sup.id
-                              ? "border-blue-500 bg-blue-50/50 ring-2 ring-blue-100"
-                              : "border-slate-200 hover:border-blue-300"
+                          onClick={() => handleSelectSupplier(supplier)}
+                          className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${selectedSupplier?.id === supplier.id
+                            ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                            : "border-slate-200 hover:border-blue-300"
                             }`}
                         >
-                          <Building2 className="text-blue-600 shrink-0 mt-0.5" size={20} />
-                          <div>
-                            <p className="font-bold text-slate-900 text-sm">{sup.companyName}</p>
+                          <Building2
+                            size={22}
+                            className="mt-0.5 shrink-0 text-blue-600"
+                          />
+
+                          <div className="min-w-0 flex-1">
+                            <p className="font-bold text-slate-900">
+                              {supplier.companyName}
+                            </p>
+
+                            <p className="mt-1 text-xs text-slate-500">
+                              {supplier.companyType || "Verified supplier"}
+                            </p>
+
                             <p className="text-xs text-slate-500">
-                              {sup.city ? `${sup.city}, ${sup.state || ""}` : "Pharma Manufacturer"}
+                              {[supplier.city, supplier.state]
+                                .filter(Boolean)
+                                .join(", ") || "Location not available"}
                             </p>
                           </div>
+
+                          {selectedSupplier?.id === supplier.id && (
+                            <CheckCircle2
+                              size={19}
+                              className="shrink-0 text-blue-600"
+                            />
+                          )}
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
               )}
+
+              {/* STEP 2: MEDICINES */}
 
               {createStep === 2 && (
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 mb-1">Select Medicine</h3>
-                  <p className="text-xs text-slate-500 mb-4">Catalog from {selectedSupplier?.companyName}</p>
+                <div className="space-y-6">
+
+                  <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900">
+                        Add medicines to your order
+                      </h3>
+
+                      <p className="text-sm text-slate-500">
+                        Supplier: {selectedSupplier?.companyName}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">
+                      {orderLines.length} medicine item(s)
+                    </div>
+                  </div>
 
                   {loadingMedicines ? (
-                    <div className="flex min-h-[180px] items-center justify-center text-slate-400 text-sm">
-                      <Loader2 size={18} className="animate-spin mr-2" /> Loading catalog...
-                    </div>
-                  ) : supplierMedicines.length === 0 ? (
-                    <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
-                      No medicines currently listed in this supplier's catalog.
+                    <div className="flex min-h-[150px] items-center justify-center text-sm text-slate-500">
+                      <Loader2 size={20} className="mr-2 animate-spin" />
+                      Loading supplier catalogue...
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {supplierMedicines.map((med) => (
-                        <button
-                          key={med.id}
-                          type="button"
-                          onClick={() => setSelectedMedicine(med)}
-                          className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${selectedMedicine?.id === med.id
-                              ? "border-blue-500 bg-blue-50/50 ring-2 ring-blue-100"
-                              : "border-slate-200 hover:border-blue-300"
-                            }`}
-                        >
-                          <Package className="text-emerald-600 shrink-0 mt-0.5" size={20} />
-                          <div>
-                            <p className="font-bold text-slate-900 text-sm">{med.medicineName}</p>
-                            <p className="text-xs text-slate-500">
-                              {med.genericName} • {med.strength}
+                    <>
+                      {/* FILE UPLOAD */}
+
+                      <div className="rounded-xl border-2 border-dashed border-blue-200 bg-blue-50/50 p-5">
+                        <div className="flex flex-col items-center text-center">
+                          <FileText size={30} className="mb-2 text-blue-600" />
+
+                          <h4 className="font-bold text-slate-900">
+                            Import bulk order
+                          </h4>
+
+                          <p className="mt-1 text-xs text-slate-500">
+                            Upload a file containing medicine names and quantities.
+                          </p>
+
+                          <label className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700">
+                            <Plus size={16} />
+                            Choose Order File
+
+                            <input
+                              type="file"
+                              accept=".xlsx,.xls,.csv"
+                              className="hidden"
+                              onChange={handlePurchaseFileImport}
+                              disabled={loadingMedicines || submittingRequest}
+                            />
+                          </label>
+
+                          <p className="mt-2 text-[11px] text-slate-400">
+                            Supported formats: XLSX, XLS and CSV
+                          </p>
+                        </div>
+                      </div>
+
+                      {importMessage && (
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+                          {importMessage}
+                        </div>
+                      )}
+
+                      {importError && (
+                        <div className="whitespace-pre-line rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                          {importError}
+                        </div>
+                      )}
+
+                      {/* MANUAL ENTRY */}
+
+                      <div className="rounded-xl border border-slate-200 p-4">
+                        <h4 className="mb-3 font-bold text-slate-900">
+                          Add medicine manually
+                        </h4>
+
+                        {supplierMedicines.length === 0 ? (
+                          <p className="text-sm text-amber-700">
+                            This supplier has no active medicines in its catalogue.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_150px_auto]">
+                            <select
+                              value={manualMedicineId}
+                              onChange={(event) =>
+                                setManualMedicineId(event.target.value)
+                              }
+                              className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                            >
+                              <option value="">Select medicine</option>
+
+                              {supplierMedicines.map((medicine) => (
+                                <option
+                                  key={medicine.id}
+                                  value={medicine.id}
+                                >
+                                  {medicine.medicineName}
+                                  {medicine.strength
+                                    ? ` - ${medicine.strength}`
+                                    : ""}
+                                </option>
+                              ))}
+                            </select>
+
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={manualQuantity}
+                              onChange={(event) =>
+                                setManualQuantity(event.target.value)
+                              }
+                              placeholder="Quantity"
+                              className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                            />
+
+                            <button
+                              type="button"
+                              onClick={addManualMedicine}
+                              className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-700"
+                            >
+                              <Plus size={16} />
+                              Add
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* EDITABLE ORDER PREVIEW */}
+
+                      <div>
+                        <div className="mb-3 flex items-center justify-between">
+                          <h4 className="font-bold text-slate-900">
+                            Order items preview
+                          </h4>
+
+                          <span className="text-xs text-slate-500">
+                            Edit quantities before submitting
+                          </span>
+                        </div>
+
+                        {orderLines.length === 0 ? (
+                          <div className="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center">
+                            <Package
+                              size={30}
+                              className="mx-auto mb-2 text-slate-300"
+                            />
+
+                            <p className="text-sm font-semibold text-slate-600">
+                              No medicines added yet
+                            </p>
+
+                            <p className="mt-1 text-xs text-slate-400">
+                              Upload a file or add medicines manually.
                             </p>
                           </div>
-                        </button>
-                      ))}
-                    </div>
+                        ) : (
+                          <div className="overflow-x-auto rounded-xl border border-slate-200">
+                            <table className="w-full min-w-[600px] text-left text-sm">
+                              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                                <tr>
+                                  <th className="px-4 py-3">Medicine</th>
+                                  <th className="px-4 py-3">Quantity</th>
+                                  <th className="px-4 py-3 text-right">Action</th>
+                                </tr>
+                              </thead>
+
+                              <tbody className="divide-y divide-slate-100">
+                                {orderLines.map((line) => (
+                                  <tr key={line.id}>
+                                    <td className="px-4 py-3">
+                                      <select
+                                        value={line.medicineId}
+                                        onChange={(event) =>
+                                          updateOrderLine(
+                                            line.id,
+                                            "medicineId",
+                                            event.target.value
+                                          )
+                                        }
+                                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                                      >
+                                        {supplierMedicines.map((medicine) => (
+                                          <option
+                                            key={medicine.id}
+                                            value={medicine.id}
+                                          >
+                                            {medicine.medicineName}
+                                            {medicine.strength
+                                              ? ` - ${medicine.strength}`
+                                              : ""}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </td>
+
+                                    <td className="px-4 py-3">
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        step="1"
+                                        value={line.quantity}
+                                        onChange={(event) =>
+                                          updateOrderLine(
+                                            line.id,
+                                            "quantity",
+                                            event.target.value
+                                          )
+                                        }
+                                        className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                                      />
+                                    </td>
+
+                                    <td className="px-4 py-3 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => removeOrderLine(line.id)}
+                                        className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                                        title="Remove medicine"
+                                      >
+                                        <X size={17} />
+                                      </button>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    </>
                   )}
                 </div>
               )}
+
+              {/* STEP 3: REVIEW */}
 
               {createStep === 3 && (
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Requested Quantity <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={quantity}
-                      onChange={(e) => setQuantity(e.target.value)}
-                      placeholder="e.g. 300"
-                      className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-blue-500"
-                    />
-                  </div>
+                <div className="space-y-5">
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Preferred Delivery Date (Optional)
-                    </label>
-                    <input
-                      type="date"
-                      value={preferredDeliveryDate}
-                      onChange={(e) => setPreferredDeliveryDate(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-blue-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Special Requirements / Notes
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={requirement}
-                      onChange={(e) => setRequirement(e.target.value)}
-                      placeholder="e.g. Standard monthly replenishment"
-                      className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-blue-500"
-                    />
-                  </div>
-
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                    <strong>Rule Reminder:</strong> You request medicine and quantity. The Pharma manufacturer
-                    controls the selling price, assigns the specific batch, and determines final approved quantity.
-                  </div>
-                </div>
-              )}
-
-              {createStep === 4 && (
-                <div className="space-y-4">
                   {submitError && (
-                    <div className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{submitError}</div>
+                    <div className="whitespace-pre-line rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                      {submitError}
+                    </div>
                   )}
+
                   {submitSuccess && (
-                    <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
                       {submitSuccess}
                     </div>
                   )}
 
-                  <div className="rounded-xl border border-slate-200 p-4 space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Supplier:</span>
-                      <span className="font-bold text-slate-800">{selectedSupplier?.companyName}</span>
+                  <div className="rounded-xl border border-slate-200 p-4">
+                    <h3 className="mb-3 font-bold text-slate-900">
+                      Purchase Order Summary
+                    </h3>
+
+                    <div className="space-y-2 text-sm">
+                      <div className="flex justify-between gap-3">
+                        <span className="text-slate-500">Supplier</span>
+                        <span className="text-right font-semibold text-slate-900">
+                          {selectedSupplier?.companyName}
+                        </span>
+                      </div>
+
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Total medicine types</span>
+                        <span className="font-semibold text-slate-900">
+                          {orderLines.length}
+                        </span>
+                      </div>
+
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Total requested units</span>
+                        <span className="font-semibold text-slate-900">
+                          {orderLines.reduce(
+                            (total, line) => total + Number(line.quantity || 0),
+                            0
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Preferred delivery date</span>
+                        <span className="font-semibold text-slate-900">
+                          {preferredDeliveryDate
+                            ? formatDate(preferredDeliveryDate)
+                            : "Not specified"}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Medicine:</span>
-                      <span className="font-bold text-slate-800">{selectedMedicine?.medicineName}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Requested Quantity:</span>
-                      <span className="font-bold text-slate-800">{quantity} units</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Preferred Date:</span>
-                      <span className="font-bold text-slate-800">
-                        {preferredDeliveryDate ? formatDate(preferredDeliveryDate) : "Not specified"}
-                      </span>
-                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                        <tr>
+                          <th className="px-4 py-3">Medicine</th>
+                          <th className="px-4 py-3 text-right">Requested Qty</th>
+                        </tr>
+                      </thead>
+
+                      <tbody className="divide-y divide-slate-100">
+                        {orderLines.map((line) => (
+                          <tr key={line.id}>
+                            <td className="px-4 py-3 font-medium text-slate-800">
+                              {line.medicineName}
+                            </td>
+
+                            <td className="px-4 py-3 text-right font-bold text-slate-900">
+                              {line.quantity}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Preferred Delivery Date
+                    </label>
+
+                    <input
+                      type="date"
+                      min={new Date().toISOString().split("T")[0]}
+                      value={preferredDeliveryDate}
+                      onChange={(event) =>
+                        setPreferredDeliveryDate(event.target.value)
+                      }
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Additional Requirements / Notes
+                    </label>
+
+                    <textarea
+                      rows={3}
+                      value={requirement}
+                      onChange={(event) =>
+                        setRequirement(event.target.value)
+                      }
+                      placeholder="Enter delivery instructions or other requirements..."
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                    <strong>Approval process:</strong> Your order will be submitted
+                    with PENDING status. The supplier will review the requested
+                    quantities, assign batches and enter pricing. The buyer will be
+                    notified after supplier approval.
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Footer */}
-            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-4">
+            {/* FOOTER */}
+
+            <div className="flex flex-col-reverse justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:items-center">
+
               <button
                 type="button"
                 disabled={createStep === 1 || submittingRequest}
-                onClick={() => setCreateStep((p) => p - 1)}
-                className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600 hover:text-slate-900 disabled:opacity-40"
+                onClick={() => {
+                  setSubmitError("");
+                  setCreateStep((previous) => previous - 1);
+                }}
+                className="inline-flex items-center justify-center gap-1 rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 disabled:opacity-40"
               >
-                <ChevronLeft size={16} /> Back
+                <ChevronLeft size={16} />
+                Back
               </button>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+
                 <button
                   type="button"
+                  disabled={submittingRequest}
                   onClick={closeCreatePurchaseOrder}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                  className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                 >
                   Cancel
                 </button>
 
-                {createStep < 4 ? (
+                {createStep < 3 ? (
                   <button
                     type="button"
                     disabled={
-                      (createStep === 1 && !selectedSupplier) ||
-                      (createStep === 2 && !selectedMedicine) ||
-                      (createStep === 3 && (!quantity || Number(quantity) <= 0))
+                      (createStep === 1 &&
+                        (!selectedSupplier || loadingSuppliers)) ||
+                      (createStep === 2 &&
+                        (orderLines.length === 0 ||
+                          loadingMedicines ||
+                          orderLines.some(
+                            (line) =>
+                              !Number.isInteger(Number(line.quantity)) ||
+                              Number(line.quantity) <= 0
+                          )))
                     }
-                    onClick={() => setCreateStep((p) => p + 1)}
-                    className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-5 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40"
+                    onClick={() => {
+                      setSubmitError("");
+                      setCreateStep((previous) => previous + 1);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40"
                   >
-                    Next <ChevronRight size={16} />
+                    Continue
+                    <ChevronRight size={16} />
                   </button>
                 ) : (
                   <button
                     type="button"
-                    disabled={submittingRequest}
+                    disabled={submittingRequest || orderLines.length === 0}
                     onClick={submitPurchaseRequest}
-                    className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
-                    {submittingRequest ? "Sending..." : "Submit Purchase Request"}
+                    {submittingRequest ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        Submitting Order...
+                      </>
+                    ) : (
+                      <>
+                        <Send size={16} />
+                        Submit Purchase Order
+                      </>
+                    )}
                   </button>
                 )}
               </div>
@@ -1590,6 +2140,7 @@ export default function PurchaseOrderManagement() {
           </div>
         </div>
       )}
+
     </div>
   );
 }
