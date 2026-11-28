@@ -81,14 +81,11 @@ export const changePurchaseOrderStatus = async (
 // This does NOT approve the order.
 //
 
+
 export const checkPurchaseOrderAvailability = async (
   purchaseOrderId: string,
   pharmaCompanyId: string,
 ) => {
-  // -------------------------------------------------------
-  // 1. Get purchase order
-  // -------------------------------------------------------
-
   const purchaseOrder = await getPurchaseOrderById(
     purchaseOrderId,
     pharmaCompanyId,
@@ -98,17 +95,9 @@ export const checkPurchaseOrderAvailability = async (
     throw new Error("Purchase order not found");
   }
 
-  // -------------------------------------------------------
-  // 2. Make sure Pharma is the seller
-  // -------------------------------------------------------
-
   if (purchaseOrder.sellerCompanyId !== pharmaCompanyId) {
     throw new Error("Only the Pharma company can check this purchase order");
   }
-
-  // -------------------------------------------------------
-  // 3. Only PENDING orders can be checked
-  // -------------------------------------------------------
 
   if (purchaseOrder.status !== "PENDING") {
     throw new Error(
@@ -116,92 +105,58 @@ export const checkPurchaseOrderAvailability = async (
     );
   }
 
-  // -------------------------------------------------------
-  // 4. Check stock for every medicine
-  // -------------------------------------------------------
-
   const items = [];
 
   for (const item of purchaseOrder.items) {
-  const requestedQuantity = item.requestedQuantity;
+    const requestedQuantity = item.requestedQuantity;
 
-  const minimumRequiredQuantity = Math.ceil(
-    requestedQuantity / 3,
-  );
+    const minimumRequiredQuantity = Math.ceil(
+      requestedQuantity / 3,
+    );
 
-  // Custom medicine has not yet been mapped to supplier catalogue.
-  if (!item.medicineId) {
-    items.push({
-      medicineId: null,
-      medicineName: item.requestedMedicineName,
-      requestedQuantity,
-      availableQuantity: 0,
-      minimumRequiredQuantity,
-      eligible: false,
-      requiresCatalogueMapping: true,
-    });
+    if (!item.medicineId) {
+      items.push({
+        medicineId: null,
+        medicineName: item.requestedMedicineName,
+        requestedQuantity,
+        availableQuantity: 0,
+        minimumRequiredQuantity,
+        eligible: false,
+        requiresCatalogueMapping: true,
+      });
 
-    continue;
-  }
+      continue;
+    }
 
-  const availableQuantity = await getAvailableStockForMedicine(
-    pharmaCompanyId,
-    item.medicineId,
-  );
+    const medicineId = item.medicineId;
 
-  items.push({
-    medicineId: item.medicineId,
-    medicineName:
-      item.medicine?.medicineName ?? item.requestedMedicineName,
-    requestedQuantity,
-    availableQuantity,
-    minimumRequiredQuantity,
-    eligible: availableQuantity >= minimumRequiredQuantity,
-    requiresCatalogueMapping: false,
-  });
-}
-
-    // -----------------------------------------------------
-    // 5. Calculate 1/3 threshold
-    // -----------------------------------------------------
-
-    const minimumRequiredQuantity = Math.ceil(requestedQuantity / 3);
-
-    const eligible = availableQuantity >= minimumRequiredQuantity;
+    const availableQuantity = await getAvailableStockForMedicine(
+      pharmaCompanyId,
+      medicineId,
+    );
 
     items.push({
-      medicineId: item.medicineId,
-
-      medicineName: item.medicine.medicineName,
-
+      medicineId,
+      medicineName:
+        item.medicine?.medicineName ?? item.requestedMedicineName,
       requestedQuantity,
-
       availableQuantity,
-
       minimumRequiredQuantity,
-
-      eligible,
+      eligible: availableQuantity >= minimumRequiredQuantity,
+      requiresCatalogueMapping: false,
     });
   }
-
-  // -------------------------------------------------------
-  // 6. Return availability information
-  // -------------------------------------------------------
 
   return {
     purchaseOrderId: purchaseOrder.id,
-
     orderNumber: purchaseOrder.orderNumber,
-
     status: purchaseOrder.status,
-
     buyerCompany: purchaseOrder.buyerCompany.companyName,
-
     sellerCompany: purchaseOrder.sellerCompany.companyName,
-
     items,
   };
 };
+
 
 // =========================================================
 // CONFIRM PHARMA PURCHASE ORDER

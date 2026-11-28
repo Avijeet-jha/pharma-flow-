@@ -337,15 +337,6 @@ export const updatePurchaseOrderStatus = async (
       throw new Error("Purchase order not found");
     }
 
-    if (
-      purchaseOrder.status === "DELIVERED" ||
-      purchaseOrder.status === "CANCELLED" ||
-      purchaseOrder.status === "REJECTED"
-    ) {
-      throw new Error(
-        `Cannot change purchase order status from ${purchaseOrder.status}`,
-      );
-    }
 
     if (
       purchaseOrder.status === "PENDING" &&
@@ -664,7 +655,9 @@ export const confirmPharmaPurchaseOrder = async (
         );
       }
 
-      if (!orderItem.medicineId) {
+      const medicineId = orderItem.medicineId;
+
+      if (!medicineId) {
         throw new Error(
           `Custom medicine "${orderItem.requestedMedicineName}" must be mapped to the supplier catalogue before confirmation`,
         );
