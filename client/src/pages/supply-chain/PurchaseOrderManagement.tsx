@@ -511,14 +511,14 @@ export default function PurchaseOrderManagement() {
             </p>
           </div>
 
-          {userRole !== "SUPER_ADMIN" && (
+          {!isPharma && (
             <button
               type="button"
               onClick={openCreatePurchaseOrder}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
             >
               <Plus size={18} />
-              Create Purchase
+              Create Purchase Request
             </button>
           )}
         </div>
