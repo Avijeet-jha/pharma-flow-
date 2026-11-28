@@ -297,3 +297,40 @@ export async function getSupplierMedicineCatalog(
     ? result.data.medicines
     : [];
 }
+
+
+/* =========================================================
+   LEGACY PURCHASE REQUEST COMPATIBILITY
+   Maps the existing frontend form to direct PO creation.
+========================================================= */
+
+export async function createPurchaseRequest(payload: {
+  sellerCompanyId: string;
+  preferredDeliveryDate?: string;
+  requirement?: string;
+  items: {
+    medicineId: string;
+    requestedQuantity: number;
+  }[];
+}) {
+  const result = await apiRequest<PurchaseOrder>(
+    "/purchase-orders",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        sellerCompanyId: payload.sellerCompanyId,
+
+        expectedDate: payload.preferredDeliveryDate || undefined,
+
+        notes: payload.requirement || undefined,
+
+        items: payload.items.map((item) => ({
+          medicineId: item.medicineId,
+          quantity: Number(item.requestedQuantity),
+        })),
+      }),
+    }
+  );
+
+  return result;
+}
