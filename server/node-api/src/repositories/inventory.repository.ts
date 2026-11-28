@@ -1,5 +1,26 @@
 import prisma from "../config/prisma";
 
+export const getAvailableStockForMedicine = async (
+  companyId: string,
+  medicineId: string,
+): Promise<number> => {
+  const result = await prisma.inventory.aggregate({
+    where: {
+      batch: {
+        medicineId,
+      },
+      warehouse: {
+        companyId,
+      },
+    },
+    _sum: {
+      quantity: true,
+    },
+  });
+
+  return result._sum.quantity ?? 0;
+};
+
 // =========================================================
 // GET INVENTORY BY COMPANY
 // =========================================================

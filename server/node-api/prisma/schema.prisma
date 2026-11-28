@@ -456,17 +456,25 @@ model PurchaseOrder {
 // PURCHASE ORDER ITEM
 // =========================================================
 
+
 model PurchaseOrderItem {
   id String @id @default(uuid())
 
   purchaseOrderId String
-  medicineId      String
-  batchId         String?
 
-  // Original quantity requested by wholesaler
+  // Optional catalogue medicine.
+  // Null when the buyer requests a medicine not in the supplier catalogue.
+  medicineId String?
+
+  // Original medicine name entered by the buyer.
+  requestedMedicineName String
+
+  batchId String?
+
+  // Original quantity requested by the buyer.
   requestedQuantity Int
 
-  // Current approved quantity
+  // Quantity approved by the seller.
   quantity Int
 
   unitPrice  Decimal
@@ -474,13 +482,14 @@ model PurchaseOrderItem {
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
 
-  medicine Medicine @relation(fields: [medicineId], references: [id])
+  medicine Medicine? @relation(fields: [medicineId], references: [id])
 
   batch MedicineBatch? @relation(fields: [batchId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
 
 // =========================================================
 // DISPATCH

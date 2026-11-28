@@ -181,119 +181,98 @@ export const getPurchaseOrderById = async (
 
 export const createPurchaseOrder = async (data: {
   orderNumber?: string;
-
   buyerCompanyId: string;
-
   sellerCompanyId: string;
-
   expectedDate?: Date;
-
   notes?: string;
-
   items: {
-    medicineId: string;
+    medicineId?: string | null;
+    medicineName?: string;
     quantity: number;
   }[];
 }) => {
   return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    // -------------------------------------------------------
-    // 1. Buyer and seller cannot be same
-    // -------------------------------------------------------
-
     if (data.buyerCompanyId === data.sellerCompanyId) {
       throw new Error("Buyer and seller companies cannot be the same");
     }
-
-    // -------------------------------------------------------
-    // 2. Validate items
-    // -------------------------------------------------------
 
     if (!Array.isArray(data.items) || data.items.length === 0) {
       throw new Error("At least one purchase order item is required");
     }
 
-    // -------------------------------------------------------
-    // 3. Validate each item
-    // -------------------------------------------------------
+    const preparedItems = [];
 
     for (const item of data.items) {
-      if (!item.medicineId) {
-        throw new Error(
-          "Medicine ID is required for every purchase order item",
-        );
-      }
-
       if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
-        throw new Error("Purchase order quantity must be greater than zero");
-      }
-
-      const medicine = await tx.medicine.findFirst({
-        where: {
-          id: item.medicineId,
-
-          companyId: data.sellerCompanyId,
-
-          isActive: true,
-        },
-      });
-
-      if (!medicine) {
         throw new Error(
-          `Medicine ${item.medicineId} does not belong to the seller company or is inactive`,
+          "Purchase order quantity must be a positive whole number",
         );
       }
+
+      let medicineId: string | null = item.medicineId?.trim() || null;
+      let medicineName = item.medicineName?.trim() || "";
+
+      if (medicineId) {
+        const medicine = await tx.medicine.findFirst({
+          where: {
+            id: medicineId,
+            companyId: data.sellerCompanyId,
+            isActive: true,
+          },
+        });
+
+        if (!medicine) {
+          throw new Error(
+            `Medicine ${medicineId} does not belong to the seller company or is inactive`,
+          );
+        }
+
+        // Always use the supplier's official catalogue name.
+        medicineName = medicine.medicineName;
+      }
+
+      if (!medicineName) {
+        throw new Error(
+          "Medicine name is required when no supplier catalogue medicine is selected",
+        );
+      }
+
+      preparedItems.push({
+        medicineId,
+        medicineName,
+        quantity: item.quantity,
+      });
     }
 
-    // -------------------------------------------------------
-    // 4. Generate order number
-    // -------------------------------------------------------
-
     const generatedOrderNumber = data.orderNumber || `PO-${Date.now()}`;
-
-    // -------------------------------------------------------
-    // 5. Create purchase order
-    // -------------------------------------------------------
 
     const purchaseOrder = await tx.purchaseOrder.create({
       data: {
         orderNumber: generatedOrderNumber,
-
         buyerCompanyId: data.buyerCompanyId,
-
         sellerCompanyId: data.sellerCompanyId,
-
         expectedDate: data.expectedDate,
-
         notes: data.notes,
-
         status: "PENDING",
-
         items: {
-          create: data.items.map((item) => ({
+          create: preparedItems.map((item) => ({
             medicineId: item.medicineId,
-
+            requestedMedicineName: item.medicineName,
             batchId: null,
-
             requestedQuantity: item.quantity,
-
             quantity: item.quantity,
-
             unitPrice: 0,
-
             totalPrice: 0,
           })),
         },
       },
-
       include: {
         buyerCompany: {
           select: companySelect,
         },
-
         sellerCompany: {
           select: companySelect,
         },
-
         items: {
           include: {
             medicine: true,
@@ -305,7 +284,6 @@ export const createPurchaseOrder = async (data: {
 
     return {
       ...purchaseOrder,
-
       totalAmount: 0,
     };
   });
@@ -360,16 +338,6 @@ export const updatePurchaseOrderStatus = async (
     }
 
     if (
-      status === "APPROVED" ||
-      status === "DISPATCHED" ||
-      status === "DELIVERED"
-    ) {
-      throw new Error(
-        `${status} must be updated through its dedicated workflow`,
-      );
-    }
-
-    if (
       purchaseOrder.status === "DELIVERED" ||
       purchaseOrder.status === "CANCELLED" ||
       purchaseOrder.status === "REJECTED"
@@ -381,27 +349,32 @@ export const updatePurchaseOrderStatus = async (
 
     if (
       purchaseOrder.status === "PENDING" &&
-      status !== "APPROVED" &&
       status !== "REJECTED" &&
       status !== "CANCELLED"
     ) {
       throw new Error(
-        "Pending purchase order can only be APPROVED, REJECTED or CANCELLED",
+        "Pending purchase order can only be REJECTED or CANCELLED",
+      );
+    }
+
+    if (purchaseOrder.status === "APPROVED" && status !== "CANCELLED") {
+      throw new Error(
+        "Approved purchase order can only be CANCELLED through this endpoint",
+      );
+    }
+
+    if (purchaseOrder.status === "DISPATCHED") {
+      throw new Error(
+        "Dispatched purchase order must be completed through the delivery workflow",
       );
     }
 
     if (
-      purchaseOrder.status === "APPROVED" &&
-      status !== "DISPATCHED" &&
+      purchaseOrder.status === "DRAFT" &&
+      status !== "PENDING" &&
       status !== "CANCELLED"
     ) {
-      throw new Error(
-        "Approved purchase order can only be DISPATCHED or CANCELLED",
-      );
-    }
-
-    if (purchaseOrder.status === "DISPATCHED" && status !== "DELIVERED") {
-      throw new Error("Dispatched purchase order can only be DELIVERED");
+      throw new Error("Draft purchase order can only be PENDING or CANCELLED");
     }
 
     if (
@@ -688,6 +661,12 @@ export const confirmPharmaPurchaseOrder = async (
       if (!orderItem) {
         throw new Error(
           `Purchase order item ${requestedItem.purchaseOrderItemId} not found`,
+        );
+      }
+
+      if (!orderItem.medicineId) {
+        throw new Error(
+          `Custom medicine "${orderItem.requestedMedicineName}" must be mapped to the supplier catalogue before confirmation`,
         );
       }
 

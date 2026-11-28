@@ -189,40 +189,48 @@ export const createPurchaseOrderController = async (
         parsedDate;
     }
 
-    const formattedItems =
-      items.map(
-        (item: {
-          medicineId: string;
-          quantity: number;
-        }) => ({
-          medicineId:
-            item.medicineId,
-          quantity:
-            Number(item.quantity),
-        }),
-      );
+    
+const formattedItems = items.map(
+  (item: {
+    medicineId?: string | null;
+    medicineName?: string;
+    quantity: number;
+  }) => ({
+    medicineId: item.medicineId?.trim() || null,
+    medicineName: item.medicineName?.trim() || "",
+    quantity: Number(item.quantity),
+  })
+);
 
-    for (
-      const item of formattedItems
-    ) {
-      if (!item.medicineId) {
+for (const item of formattedItems) {
+  if (!item.medicineId && !item.medicineName) {
+    return res.status(400).json({
+      success: false,
+      message: "Medicine name is required",
+    });
+  }
+
+  if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Purchase order quantity must be a positive whole number",
+    });
+  }
+}
+
+
+    for (const item of formattedItems) {
+      if (!item.medicineId && !item.medicineName) {
         return res.status(400).json({
           success: false,
-          message:
-            "Medicine ID is required for every purchase order item",
+          message: "Medicine name is required",
         });
       }
 
-      if (
-        !Number.isInteger(
-          item.quantity,
-        ) ||
-        item.quantity <= 0
-      ) {
+      if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
         return res.status(400).json({
           success: false,
-          message:
-            "Purchase order quantity must be a positive whole number",
+          message: "Purchase order quantity must be a positive whole number",
         });
       }
     }
