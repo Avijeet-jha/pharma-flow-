@@ -624,16 +624,10 @@ export default function PurchaseOrderManagement() {
       const imported: CreateOrderLine[] = [];
 
       for (const row of parsedRows) {
-        const medicine = supplierMedicines.find(
-          (item) =>
-            item.medicineName.trim().toLowerCase() ===
-            row.medicineName.toLowerCase()
-        );
-
-        const medicineId = medicine?.id ?? null;
-        const medicineName =
-          medicine?.medicineName ?? row.medicineName;
-
+        // Keep imported medicines as custom requests.
+        // The seller will map them to their catalogue during approval.
+        const medicineId: string | null = null;
+        const medicineName = row.medicineName.trim();
         const existing = imported.find(
           (item) =>
             item.medicineName.toLowerCase() ===
@@ -1802,7 +1796,7 @@ export default function PurchaseOrderManagement() {
 
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="max-h-[94vh] w-full max-w-5xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
 
             {/* HEADER */}
 
@@ -1859,7 +1853,7 @@ export default function PurchaseOrderManagement() {
 
             {/* MODAL BODY */}
 
-            <div className="max-h-[62vh] overflow-y-auto p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto p-6">
 
               {/* STEP 1: SUPPLIER */}
 
@@ -2103,31 +2097,46 @@ export default function PurchaseOrderManagement() {
                               <tbody className="divide-y divide-slate-100">
                                 {orderLines.map((line) => (
                                   <tr key={line.id}>
+
                                     <td className="px-4 py-3">
-                                      <select
-                                        value={line.medicineId ?? ""}
-                                        onChange={(event) =>
-                                          updateOrderLine(
-                                            line.id,
-                                            "medicineId",
-                                            event.target.value
-                                          )
-                                        }
-                                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                                      >
-                                        {supplierMedicines.map((medicine) => (
-                                          <option
-                                            key={medicine.id}
-                                            value={medicine.id}
-                                          >
-                                            {medicine.medicineName}
-                                            {medicine.strength
-                                              ? ` - ${medicine.strength}`
-                                              : ""}
-                                          </option>
-                                        ))}
-                                      </select>
+                                      {line.medicineId ? (
+                                        <select
+                                          value={line.medicineId}
+                                          onChange={(event) =>
+                                            updateOrderLine(
+                                              line.id,
+                                              "medicineId",
+                                              event.target.value
+                                            )
+                                          }
+                                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                                        >
+                                          <option value="">Select medicine</option>
+
+                                          {supplierMedicines.map((medicine) => (
+                                            <option key={medicine.id} value={medicine.id}>
+                                              {medicine.medicineName}
+                                              {medicine.strength ? ` - ${medicine.strength}` : ""}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      ) : (
+                                        <input
+                                          type="text"
+                                          value={line.medicineName}
+                                          onChange={(event) =>
+                                            updateOrderLine(
+                                              line.id,
+                                              "medicineName",
+                                              event.target.value
+                                            )
+                                          }
+                                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                                          placeholder="Enter medicine name"
+                                        />
+                                      )}
                                     </td>
+
 
                                     <td className="px-4 py-3">
                                       <input
@@ -2427,7 +2436,7 @@ export default function PurchaseOrderManagement() {
                       }}
                       className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40"
                     >
-                      Review Order
+                      Next
                       <ChevronRight size={16} />
                     </button>
                   </>
