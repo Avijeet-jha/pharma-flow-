@@ -126,7 +126,8 @@ export type CreatePurchaseOrderPayload = {
   expectedDate?: string;
   notes?: string;
   items: {
-    medicineId: string;
+    medicineId: string | null;
+    medicineName: string;
     quantity: number;
   }[];
 };

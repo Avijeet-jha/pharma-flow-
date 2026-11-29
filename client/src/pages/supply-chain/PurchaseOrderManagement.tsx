@@ -37,7 +37,7 @@ type ConfirmItemInput = {
 
 type CreateOrderLine = {
   id: string;
-  medicineId: string;
+  medicineId: string | null;
   medicineName: string;
   quantity: string;
 };
@@ -351,27 +351,33 @@ export default function PurchaseOrderManagement() {
     setOrderLines((previous) => previous.filter((line) => line.id !== lineId));
   };
 
+
   const handlePurchaseFileImport = async (
     event: ChangeEvent<HTMLInputElement>
   ) => {
     const file = event.target.files?.[0];
     event.target.value = "";
+
     if (!file) return;
 
     setImportMessage("");
     setImportError("");
 
     try {
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const workbook = XLSX.read(await file.arrayBuffer(), {
+        type: "array",
+      });
+
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
+
       if (!sheet) {
         throw new Error("The uploaded file does not contain a worksheet.");
       }
 
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
-        defval: "",
-        raw: false,
-      });
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+        sheet,
+        { defval: "", raw: false }
+      );
 
       if (rows.length === 0) {
         throw new Error("The uploaded file contains no data.");
@@ -381,49 +387,63 @@ export default function PurchaseOrderManagement() {
       const errors: string[] = [];
 
       rows.forEach((row, index) => {
-        const normalized = Object.entries(row).reduce<Record<string, unknown>>(
-          (result, [key, value]) => {
-            result[key.trim().toLowerCase().replace(/[_\s-]+/g, "")] = value;
-            return result;
-          },
-          {}
-        );
+        const normalized = Object.entries(row).reduce<
+          Record<string, unknown>
+        >((result, [key, value]) => {
+          result[key.trim().toLowerCase().replace(/[_\s-]+/g, "")] =
+            value;
+          return result;
+        }, {});
 
         const medicineName = String(
           normalized.medicinename ||
-            normalized.medicine ||
-            normalized.name ||
-            ""
+          normalized.medicine ||
+          normalized.productname ||
+          normalized.product ||
+          normalized.itemname ||
+          normalized.item ||
+          normalized.name ||
+          normalized.description ||
+          ""
         ).trim();
+
         const quantity = Number(
           normalized.quantity ||
-            normalized.qty ||
-            normalized.units
+          normalized.requestedquantity ||
+          normalized.qty ||
+          normalized.units
         );
 
         if (!medicineName) {
           errors.push(`Row ${index + 2}: medicine name is missing`);
           return;
         }
+
         if (!Number.isInteger(quantity) || quantity <= 0) {
-          errors.push(`Row ${index + 2}: quantity must be a positive whole number`);
+          errors.push(
+            `Row ${index + 2}: quantity must be a positive whole number`
+          );
           return;
         }
 
         const medicine = supplierMedicines.find(
           (item) =>
-            item.medicineName.trim().toLowerCase() === medicineName.toLowerCase()
+            item.medicineName.trim().toLowerCase() ===
+            medicineName.toLowerCase()
         );
-        if (!medicine) {
-          errors.push(
-            `Row ${index + 2}: "${medicineName}" is not in this supplier's catalogue`
-          );
-          return;
-        }
+
+        // Catalogue medicine gets an ID.
+        // Unknown medicine is still imported with a null ID.
+        const medicineId = medicine?.id ?? null;
+        const finalMedicineName = medicine?.medicineName ?? medicineName;
 
         const existing = imported.find(
-          (line) => line.medicineId === medicine.id
+          (line) =>
+            line.medicineId === medicineId &&
+            line.medicineName.toLowerCase() ===
+            finalMedicineName.toLowerCase()
         );
+
         if (existing) {
           existing.quantity = String(
             Number(existing.quantity) + quantity
@@ -431,23 +451,30 @@ export default function PurchaseOrderManagement() {
         } else {
           imported.push({
             id: crypto.randomUUID(),
-            medicineId: medicine.id,
-            medicineName: medicine.medicineName,
+            medicineId,
+            medicineName: finalMedicineName,
             quantity: String(quantity),
           });
         }
       });
 
       if (imported.length === 0) {
-        throw new Error(errors.join("\n") || "No valid medicines were found.");
+        throw new Error(
+          errors.join("\n") || "No valid medicine rows were found."
+        );
       }
 
       setOrderLines((previous) => {
         const merged = [...previous];
+
         imported.forEach((line) => {
           const existing = merged.find(
-            (item) => item.medicineId === line.medicineId
+            (item) =>
+              item.medicineId === line.medicineId &&
+              item.medicineName.toLowerCase() ===
+              line.medicineName.toLowerCase()
           );
+
           if (existing) {
             existing.quantity = String(
               Number(existing.quantity) + Number(line.quantity)
@@ -456,22 +483,33 @@ export default function PurchaseOrderManagement() {
             merged.push(line);
           }
         });
+
         return merged;
       });
 
+      const customCount = imported.filter(
+        (line) => !line.medicineId
+      ).length;
+
       setImportMessage(
-        `Imported ${imported.length} medicine item(s).${errors.length ? " Some rows were skipped." : ""}`
+        `Imported ${imported.length} medicine item(s). ${customCount
+        } custom medicine(s) require supplier mapping.`
       );
+
       if (errors.length) {
         setImportError(errors.join("\n"));
       }
     } catch (error) {
       console.error("Purchase file import failed:", error);
+
       setImportError(
-        error instanceof Error ? error.message : "Failed to import file"
+        error instanceof Error
+          ? error.message
+          : "Failed to import file"
       );
     }
   };
+
 
   const submitPurchaseRequest = async () => {
     if (!selectedSupplier) {
@@ -485,7 +523,7 @@ export default function PurchaseOrderManagement() {
 
     const invalidLine = orderLines.find(
       (line) =>
-        !line.medicineId ||
+        !line.medicineName.trim() ||
         !Number.isInteger(Number(line.quantity)) ||
         Number(line.quantity) <= 0
     );
@@ -505,6 +543,7 @@ export default function PurchaseOrderManagement() {
         notes: requirement.trim() || undefined,
         items: orderLines.map((line) => ({
           medicineId: line.medicineId,
+          medicineName: line.medicineName,
           quantity: Number(line.quantity),
         })),
       });
@@ -2008,9 +2047,35 @@ export default function PurchaseOrderManagement() {
                       <tbody className="divide-y divide-slate-100">
                         {orderLines.map((line) => (
                           <tr key={line.id}>
-                            <td className="px-4 py-3 font-medium text-slate-800">
-                              {line.medicineName}
+
+                            <td className="px-4 py-3">
+                              {line.medicineId ? (
+                                <select
+                                  value={line.medicineId}
+                                  onChange={(event) =>
+                                    updateOrderLine(line.id, "medicineId", event.target.value)
+                                  }
+                                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                                >
+                                  {supplierMedicines.map((medicine) => (
+                                    <option key={medicine.id} value={medicine.id}>
+                                      {medicine.medicineName}
+                                      {medicine.strength ? ` - ${medicine.strength}` : ""}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <div>
+                                  <span className="font-medium text-slate-800">
+                                    {line.medicineName}
+                                  </span>
+                                  <p className="text-xs text-amber-600">
+                                    Custom medicine – supplier mapping required
+                                  </p>
+                                </div>
+                              )}
                             </td>
+
 
                             <td className="px-4 py-3 text-right font-bold text-slate-900">
                               {line.quantity}
