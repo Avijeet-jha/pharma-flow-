@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState, useCallback, type ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
+import * as pdfjsLib from "pdfjs-dist";
+import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import {
   Search, Plus, X, ChevronLeft, ChevronRight, Package, Clock, CheckCircle2,
   Truck, FileText, Building2, AlertCircle, Loader2, Check, Send, ShieldCheck,
@@ -328,20 +332,29 @@ export default function PurchaseOrderManagement() {
 
   const updateOrderLine = (
     lineId: string,
-    field: "medicineId" | "quantity",
+    field: "medicineId" | "medicineName" | "quantity",
     value: string
   ) => {
     setOrderLines((previous) =>
       previous.map((line) => {
         if (line.id !== lineId) return line;
+
+        if (field === "medicineName") {
+          return { ...line, medicineName: value };
+        }
+
         if (field === "medicineId") {
-          const medicine = supplierMedicines.find((item) => item.id === value);
+          const medicine = supplierMedicines.find(
+            (item) => item.id === value
+          );
+
           return {
             ...line,
-            medicineId: value,
+            medicineId: value || null,
             medicineName: medicine?.medicineName || line.medicineName,
           };
         }
+
         return { ...line, quantity: value };
       })
     );
@@ -350,6 +363,7 @@ export default function PurchaseOrderManagement() {
   const removeOrderLine = (lineId: string) => {
     setOrderLines((previous) => previous.filter((line) => line.id !== lineId));
   };
+
 
 
   const handlePurchaseFileImport = async (
@@ -363,114 +377,289 @@ export default function PurchaseOrderManagement() {
     setImportMessage("");
     setImportError("");
 
+    const normalize = (value: unknown) =>
+      String(value ?? "")
+        .trim()
+        .toLowerCase()
+        .replace(/[_\s-]+/g, "")
+        .replace(/[^a-z0-9]/g, "");
+
+    const medicineHeaders = [
+      "medicinename",
+      "productname",
+      "itemname",
+      "medicine",
+      "product",
+      "item",
+      "name",
+      "description",
+      "drugname",
+      "drug",
+    ];
+
+    const quantityHeaders = [
+      "quantity",
+      "requestedquantity",
+      "orderquantity",
+      "qty",
+      "orderqty",
+      "units",
+      "noofunits",
+      "numberofunits",
+    ];
+
+    const parsedRows: {
+      medicineName: string;
+      quantity: number;
+      rowNumber: number;
+    }[] = [];
+
+    const errors: string[] = [];
+
     try {
-      const workbook = XLSX.read(await file.arrayBuffer(), {
-        type: "array",
-      });
+      if (file.name.toLowerCase().endsWith(".pdf")) {
+        // PDF TEXT EXTRACTION
+        const pdf = await pdfjsLib.getDocument({
+          data: new Uint8Array(await file.arrayBuffer()),
+        }).promise;
 
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+          const page = await pdf.getPage(pageNumber);
+          const content = await page.getTextContent();
 
-      if (!sheet) {
-        throw new Error("The uploaded file does not contain a worksheet.");
-      }
+          const lineGroups = new Map<
+            number,
+            { x: number; text: string }[]
+          >();
 
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
-        sheet,
-        { defval: "", raw: false }
-      );
+          for (const item of content.items) {
+            if (!("str" in item) || !item.str.trim()) continue;
 
-      if (rows.length === 0) {
-        throw new Error("The uploaded file contains no data.");
-      }
+            const y = Math.round(item.transform[5] / 3) * 3;
+            const x = item.transform[4];
 
-      const imported: CreateOrderLine[] = [];
-      const errors: string[] = [];
+            if (!lineGroups.has(y)) {
+              lineGroups.set(y, []);
+            }
 
-      rows.forEach((row, index) => {
-        const normalized = Object.entries(row).reduce<
-          Record<string, unknown>
-        >((result, [key, value]) => {
-          result[key.trim().toLowerCase().replace(/[_\s-]+/g, "")] =
-            value;
-          return result;
-        }, {});
+            lineGroups.get(y)!.push({
+              x,
+              text: item.str.trim(),
+            });
+          }
 
-        const medicineName = String(
-          normalized.medicinename ||
-          normalized.medicine ||
-          normalized.productname ||
-          normalized.product ||
-          normalized.itemname ||
-          normalized.item ||
-          normalized.name ||
-          normalized.description ||
-          ""
-        ).trim();
+          const lines = [...lineGroups.entries()]
+            .sort((a, b) => b[0] - a[0]);
 
-        const quantity = Number(
-          normalized.quantity ||
-          normalized.requestedquantity ||
-          normalized.qty ||
-          normalized.units
-        );
+          for (const [, parts] of lines) {
+            const line = parts
+              .sort((a, b) => a.x - b.x)
+              .map((part) => part.text)
+              .join(" ")
+              .replace(/\s+/g, " ")
+              .trim();
 
-        if (!medicineName) {
-          errors.push(`Row ${index + 2}: medicine name is missing`);
-          return;
+            if (!line) continue;
+
+            // Ignore headings and page labels.
+            const normalizedLine = normalize(line);
+
+            if (
+              normalizedLine.includes("medicinename") &&
+              normalizedLine.includes("quantity")
+            ) {
+              continue;
+            }
+
+            if (/^page\s+\d+/i.test(line)) continue;
+
+            // The last whole number on a row is treated as quantity.
+            const quantityMatch = line.match(
+              /(?:^|\s)(\d+)\s*(?:units?|pcs?|pieces?|tablets?|strips?|bottles?)?$/i
+            );
+
+            if (!quantityMatch) continue;
+
+            const quantity = Number(quantityMatch[1]);
+
+            const medicineName = line
+              .slice(0, quantityMatch.index)
+              .replace(/^\s*\d+\s*[.)-]?\s*/, "")
+              .trim();
+
+            if (
+              !medicineName ||
+              !Number.isInteger(quantity) ||
+              quantity <= 0
+            ) {
+              continue;
+            }
+
+            parsedRows.push({
+              medicineName,
+              quantity,
+              rowNumber: parsedRows.length + 1,
+            });
+          }
         }
 
-        if (!Number.isInteger(quantity) || quantity <= 0) {
-          errors.push(
-            `Row ${index + 2}: quantity must be a positive whole number`
+        if (parsedRows.length === 0) {
+          throw new Error(
+            "No readable medicine rows were found in this PDF. If it is a scanned PDF, OCR support is required."
           );
-          return;
+        }
+      } else {
+        // EXCEL AND CSV IMPORT
+        const workbook = XLSX.read(await file.arrayBuffer(), {
+          type: "array",
+        });
+
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+
+        if (!sheet) {
+          throw new Error("The uploaded file has no worksheets.");
         }
 
-        const medicine = supplierMedicines.find(
-          (item) =>
-            item.medicineName.trim().toLowerCase() ===
-            medicineName.toLowerCase()
+        // Read all rows without assuming the first row is the header.
+        const rawRows = XLSX.utils.sheet_to_json<unknown[]>(
+          sheet,
+          {
+            header: 1,
+            defval: "",
+            raw: false,
+            blankrows: false,
+          }
         );
 
-        // Catalogue medicine gets an ID.
-        // Unknown medicine is still imported with a null ID.
-        const medicineId = medicine?.id ?? null;
-        const finalMedicineName = medicine?.medicineName ?? medicineName;
+        if (rawRows.length === 0) {
+          throw new Error("The uploaded file contains no data.");
+        }
 
-        const existing = imported.find(
-          (line) =>
-            line.medicineId === medicineId &&
-            line.medicineName.toLowerCase() ===
-            finalMedicineName.toLowerCase()
-        );
+        // Find the actual heading row, including headings below title rows.
+        let headerRowIndex = -1;
+        let medicineColumn = -1;
+        let quantityColumn = -1;
 
-        if (existing) {
-          existing.quantity = String(
-            Number(existing.quantity) + quantity
+        for (
+          let rowIndex = 0;
+          rowIndex < Math.min(rawRows.length, 30);
+          rowIndex++
+        ) {
+          const headers = rawRows[rowIndex].map(normalize);
+
+          const foundMedicineColumn = medicineHeaders
+            .map((header) => headers.indexOf(header))
+            .find((index) => index !== -1);
+
+          const foundQuantityColumn = quantityHeaders
+            .map((header) => headers.indexOf(header))
+            .find((index) => index !== -1);
+
+          if (
+            foundMedicineColumn !== undefined &&
+            foundQuantityColumn !== undefined
+          ) {
+            headerRowIndex = rowIndex;
+            medicineColumn = foundMedicineColumn;
+            quantityColumn = foundQuantityColumn;
+            break;
+          }
+        }
+
+        if (headerRowIndex === -1) {
+          throw new Error(
+            "Could not identify the medicine and quantity columns. Please use headings such as Medicine Name and Quantity."
           );
-        } else {
-          imported.push({
-            id: crypto.randomUUID(),
-            medicineId,
-            medicineName: finalMedicineName,
-            quantity: String(quantity),
+        }
+
+        // Read records below the detected header row.
+        for (
+          let index = headerRowIndex + 1;
+          index < rawRows.length;
+          index++
+        ) {
+          const row = rawRows[index];
+
+          const medicineName = String(
+            row[medicineColumn] ?? ""
+          ).trim();
+
+          const quantityText = String(
+            row[quantityColumn] ?? ""
+          ).replace(/,/g, "").trim();
+
+          if (!medicineName && !quantityText) continue;
+
+          const quantity = Number(quantityText);
+
+          if (!medicineName) {
+            errors.push(
+              `Row ${index + 1}: medicine name is missing`
+            );
+            continue;
+          }
+
+          if (!Number.isInteger(quantity) || quantity <= 0) {
+            errors.push(
+              `Row ${index + 1}: quantity must be a positive whole number`
+            );
+            continue;
+          }
+
+          parsedRows.push({
+            medicineName,
+            quantity,
+            rowNumber: index + 1,
           });
         }
-      });
+      }
 
-      if (imported.length === 0) {
+      if (parsedRows.length === 0) {
         throw new Error(
           errors.join("\n") || "No valid medicine rows were found."
         );
       }
 
-      setOrderLines((previous) => {
-        const merged = [...previous];
+      // Convert imported rows into editable purchase order lines.
+      const imported: CreateOrderLine[] = [];
 
-        imported.forEach((line) => {
+      for (const row of parsedRows) {
+        const medicine = supplierMedicines.find(
+          (item) =>
+            item.medicineName.trim().toLowerCase() ===
+            row.medicineName.toLowerCase()
+        );
+
+        const medicineId = medicine?.id ?? null;
+        const medicineName =
+          medicine?.medicineName ?? row.medicineName;
+
+        const existing = imported.find(
+          (item) =>
+            item.medicineName.toLowerCase() ===
+            medicineName.toLowerCase()
+        );
+
+        if (existing) {
+          existing.quantity = String(
+            Number(existing.quantity) + row.quantity
+          );
+        } else {
+          imported.push({
+            id: crypto.randomUUID(),
+            medicineId,
+            medicineName,
+            quantity: String(row.quantity),
+          });
+        }
+      }
+
+      setOrderLines((previous) => {
+        const merged = previous.map((line) => ({ ...line }));
+
+        for (const line of imported) {
           const existing = merged.find(
             (item) =>
-              item.medicineId === line.medicineId &&
               item.medicineName.toLowerCase() ===
               line.medicineName.toLowerCase()
           );
@@ -482,7 +671,7 @@ export default function PurchaseOrderManagement() {
           } else {
             merged.push(line);
           }
-        });
+        }
 
         return merged;
       });
@@ -492,23 +681,25 @@ export default function PurchaseOrderManagement() {
       ).length;
 
       setImportMessage(
-        `Imported ${imported.length} medicine item(s). ${customCount
-        } custom medicine(s) require supplier mapping.`
+        `Successfully imported ${imported.length} medicine item(s). ${customCount} custom medicine(s) require supplier mapping.`
       );
 
-      if (errors.length) {
+      if (errors.length > 0) {
         setImportError(errors.join("\n"));
       }
+
+      setSubmitError("");
     } catch (error) {
       console.error("Purchase file import failed:", error);
 
       setImportError(
         error instanceof Error
           ? error.message
-          : "Failed to import file"
+          : "Failed to import file."
       );
     }
   };
+
 
 
   const submitPurchaseRequest = async () => {
@@ -1786,7 +1977,7 @@ export default function PurchaseOrderManagement() {
 
                             <input
                               type="file"
-                              accept=".xlsx,.xls,.csv"
+                              accept=".xlsx,.xls,.csv,.pdf,application/pdf"
                               className="hidden"
                               onChange={handlePurchaseFileImport}
                               disabled={loadingMedicines || submittingRequest}
@@ -1794,7 +1985,7 @@ export default function PurchaseOrderManagement() {
                           </label>
 
                           <p className="mt-2 text-[11px] text-slate-400">
-                            Supported formats: XLSX, XLS and CSV
+                            Supported formats: XLSX, XLS, CSV and text-based PDF
                           </p>
                         </div>
                       </div>
@@ -1914,7 +2105,7 @@ export default function PurchaseOrderManagement() {
                                   <tr key={line.id}>
                                     <td className="px-4 py-3">
                                       <select
-                                        value={line.medicineId}
+                                        value={line.medicineId ?? ""}
                                         onChange={(event) =>
                                           updateOrderLine(
                                             line.id,
@@ -2053,10 +2244,16 @@ export default function PurchaseOrderManagement() {
                                 <select
                                   value={line.medicineId}
                                   onChange={(event) =>
-                                    updateOrderLine(line.id, "medicineId", event.target.value)
+                                    updateOrderLine(
+                                      line.id,
+                                      "medicineId",
+                                      event.target.value
+                                    )
                                   }
                                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                                 >
+                                  <option value="">Select medicine</option>
+
                                   {supplierMedicines.map((medicine) => (
                                     <option key={medicine.id} value={medicine.id}>
                                       {medicine.medicineName}
@@ -2065,10 +2262,20 @@ export default function PurchaseOrderManagement() {
                                   ))}
                                 </select>
                               ) : (
-                                <div>
-                                  <span className="font-medium text-slate-800">
-                                    {line.medicineName}
-                                  </span>
+                                <div className="space-y-1">
+                                  <input
+                                    type="text"
+                                    value={line.medicineName}
+                                    onChange={(event) =>
+                                      updateOrderLine(
+                                        line.id,
+                                        "medicineName",
+                                        event.target.value
+                                      )
+                                    }
+                                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                                    placeholder="Enter medicine name"
+                                  />
                                   <p className="text-xs text-amber-600">
                                     Custom medicine – supplier mapping required
                                   </p>
@@ -2156,30 +2363,74 @@ export default function PurchaseOrderManagement() {
                   Cancel
                 </button>
 
-                {createStep < 3 ? (
+
+                {createStep === 1 ? (
                   <button
                     type="button"
-                    disabled={
-                      (createStep === 1 &&
-                        (!selectedSupplier || loadingSuppliers)) ||
-                      (createStep === 2 &&
-                        (orderLines.length === 0 ||
-                          loadingMedicines ||
-                          orderLines.some(
-                            (line) =>
-                              !Number.isInteger(Number(line.quantity)) ||
-                              Number(line.quantity) <= 0
-                          )))
-                    }
+                    disabled={!selectedSupplier || loadingSuppliers}
                     onClick={() => {
                       setSubmitError("");
-                      setCreateStep((previous) => previous + 1);
+                      setCreateStep(2);
                     }}
                     className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40"
                   >
                     Continue
                     <ChevronRight size={16} />
                   </button>
+                ) : createStep === 2 ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={
+                        submittingRequest ||
+                        loadingMedicines ||
+                        !selectedSupplier ||
+                        orderLines.length === 0 ||
+                        orderLines.some(
+                          (line) =>
+                            !line.medicineName.trim() ||
+                            !Number.isInteger(Number(line.quantity)) ||
+                            Number(line.quantity) <= 0
+                        )
+                      }
+                      onClick={submitPurchaseRequest}
+                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {submittingRequest ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin" />
+                          Submitting Order...
+                        </>
+                      ) : (
+                        <>
+                          <Send size={16} />
+                          Submit Purchase Order
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={
+                        orderLines.length === 0 ||
+                        loadingMedicines ||
+                        orderLines.some(
+                          (line) =>
+                            !line.medicineName.trim() ||
+                            !Number.isInteger(Number(line.quantity)) ||
+                            Number(line.quantity) <= 0
+                        )
+                      }
+                      onClick={() => {
+                        setSubmitError("");
+                        setCreateStep(3);
+                      }}
+                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40"
+                    >
+                      Review Order
+                      <ChevronRight size={16} />
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -2204,9 +2455,10 @@ export default function PurchaseOrderManagement() {
             </div>
           </div>
         </div>
-      )}
+      )
+      }
 
-    </div>
+    </div >
   );
 }
 
