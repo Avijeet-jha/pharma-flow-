@@ -2386,61 +2386,31 @@ export default function PurchaseOrderManagement() {
                     Continue
                     <ChevronRight size={16} />
                   </button>
-                ) : createStep === 2 ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={
-                        submittingRequest ||
-                        loadingMedicines ||
-                        !selectedSupplier ||
-                        orderLines.length === 0 ||
-                        orderLines.some(
-                          (line) =>
-                            !line.medicineName.trim() ||
-                            !Number.isInteger(Number(line.quantity)) ||
-                            Number(line.quantity) <= 0
-                        )
-                      }
-                      onClick={submitPurchaseRequest}
-                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-                    >
-                      {submittingRequest ? (
-                        <>
-                          <Loader2 size={16} className="animate-spin" />
-                          Submitting Order...
-                        </>
-                      ) : (
-                        <>
-                          <Send size={16} />
-                          Submit Purchase Order
-                        </>
-                      )}
-                    </button>
 
-                    <button
-                      type="button"
-                      disabled={
-                        orderLines.length === 0 ||
-                        loadingMedicines ||
-                        orderLines.some(
-                          (line) =>
-                            !line.medicineName.trim() ||
-                            !Number.isInteger(Number(line.quantity)) ||
-                            Number(line.quantity) <= 0
-                        )
-                      }
-                      onClick={() => {
-                        setSubmitError("");
-                        setCreateStep(3);
-                      }}
-                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40"
-                    >
-                      Next
-                      <ChevronRight size={16} />
-                    </button>
-                  </>
+                ) : createStep === 2 ? (
+                  <button
+                    type="button"
+                    disabled={
+                      orderLines.length === 0 ||
+                      loadingMedicines ||
+                      orderLines.some(
+                        (line) =>
+                          !line.medicineName.trim() ||
+                          !Number.isInteger(Number(line.quantity)) ||
+                          Number(line.quantity) <= 0
+                      )
+                    }
+                    onClick={() => {
+                      setSubmitError("");
+                      setCreateStep(3);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-40"
+                  >
+                    Next
+                    <ChevronRight size={16} />
+                  </button>
                 ) : (
+
                   <button
                     type="button"
                     disabled={submittingRequest || orderLines.length === 0}
