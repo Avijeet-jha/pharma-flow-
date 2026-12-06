@@ -32,15 +32,8 @@ const companySelect = {
 export const getPurchaseOrdersByCompany = async (companyId: string) => {
   const purchaseOrders = await prisma.purchaseOrder.findMany({
     where: {
-      OR: [
-        {
-          buyerCompanyId: companyId,
-        },
-        {
-          sellerCompanyId: companyId,
-        },
-      ],
-    },
+  buyerCompanyId: companyId,
+},
 
     include: {
       buyerCompany: {
@@ -99,6 +92,68 @@ export const getPurchaseOrdersByCompany = async (companyId: string) => {
   });
 };
 
+
+// =========================================================
+// GET SALES ORDERS (ORDERS RECEIVED BY THIS COMPANY)
+// =========================================================
+
+export const getSalesOrdersByCompany = async (companyId: string) => {
+  const salesOrders = await prisma.purchaseOrder.findMany({
+    where: {
+      sellerCompanyId: companyId,
+    },
+
+    include: {
+      buyerCompany: {
+        select: companySelect,
+      },
+
+      sellerCompany: {
+        select: companySelect,
+      },
+
+      items: {
+        include: {
+          medicine: true,
+          batch: true,
+        },
+      },
+
+      dispatches: true,
+
+      invoice: {
+        select: {
+          id: true,
+          invoiceNumber: true,
+          status: true,
+          totalAmount: true,
+          paidAmount: true,
+          balanceDue: true,
+        },
+      },
+    },
+
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
+  return salesOrders.map((order) => {
+    const itemTotal = order.items.reduce(
+      (total, item) => total + Number(item.totalPrice || 0),
+      0,
+    );
+
+    const totalAmount = order.invoice
+      ? Number(order.invoice.totalAmount)
+      : itemTotal;
+
+    return {
+      ...order,
+      totalAmount,
+    };
+  });
+};
 // =========================================================
 // GET PURCHASE ORDER BY ID
 // =========================================================
@@ -720,12 +775,11 @@ export const confirmPharmaPurchaseOrder = async (
       // ---------------------------------------------------
 
       const batch = await tx.medicineBatch.findFirst({
-        where: {
-          id: requestedItem.batchId,
-
-          medicineId: orderItem.medicineId,
-        },
-      });
+  where: {
+    id: requestedItem.batchId,
+    medicineId: medicineId,
+  },
+});
 
       if (!batch) {
         throw new Error(
@@ -792,26 +846,26 @@ export const confirmPharmaPurchaseOrder = async (
       }
 
       invoiceItems.push({
-        medicineId: orderItem.medicineId,
+  medicineId: medicineId,
 
-        batchId: requestedItem.batchId,
+  batchId: requestedItem.batchId,
 
-        quantity: requestedItem.approvedQuantity,
+  quantity: requestedItem.approvedQuantity,
 
-        unit: "Unit",
+  unit: "Unit",
 
-        unitPrice: requestedItem.unitPrice,
+  unitPrice: requestedItem.unitPrice,
 
-        discountPercent,
+  discountPercent,
 
-        taxableValue: money(itemTaxable),
+  taxableValue: money(itemTaxable),
 
-        gstPercent,
+  gstPercent,
 
-        gstAmount: money(itemGst),
+  gstAmount: money(itemGst),
 
-        amount: money(itemAmount),
-      });
+  amount: money(itemAmount),
+});
     }
 
     // =====================================================
