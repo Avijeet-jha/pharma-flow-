@@ -641,8 +641,18 @@ export const acceptPurchaseRequest = async (
         buyerCompanyId: companyId,
       },
 
+      // FIX: load medicine name so it can be copied
+      // into the PurchaseOrderItem record.
       include: {
-        items: true,
+        items: {
+          include: {
+            medicine: {
+              select: {
+                medicineName: true,
+              },
+            },
+          },
+        },
 
         purchaseOrder: true,
       },
@@ -713,6 +723,9 @@ export const acceptPurchaseRequest = async (
         items: {
           create: request.items.map((item) => ({
             medicineId: item.medicineId,
+
+            // FIX: save the medicine name as well.
+            requestedMedicineName: item.medicine.medicineName,
 
             batchId: item.batchId,
 

@@ -32,8 +32,15 @@ const companySelect = {
 export const getPurchaseOrdersByCompany = async (companyId: string) => {
   const purchaseOrders = await prisma.purchaseOrder.findMany({
     where: {
-  buyerCompanyId: companyId,
-},
+      OR: [
+        {
+          buyerCompanyId: companyId,
+        },
+        {
+          sellerCompanyId: companyId,
+        },
+      ],
+    },
 
     include: {
       buyerCompany: {
@@ -92,68 +99,6 @@ export const getPurchaseOrdersByCompany = async (companyId: string) => {
   });
 };
 
-
-// =========================================================
-// GET SALES ORDERS (ORDERS RECEIVED BY THIS COMPANY)
-// =========================================================
-
-export const getSalesOrdersByCompany = async (companyId: string) => {
-  const salesOrders = await prisma.purchaseOrder.findMany({
-    where: {
-      sellerCompanyId: companyId,
-    },
-
-    include: {
-      buyerCompany: {
-        select: companySelect,
-      },
-
-      sellerCompany: {
-        select: companySelect,
-      },
-
-      items: {
-        include: {
-          medicine: true,
-          batch: true,
-        },
-      },
-
-      dispatches: true,
-
-      invoice: {
-        select: {
-          id: true,
-          invoiceNumber: true,
-          status: true,
-          totalAmount: true,
-          paidAmount: true,
-          balanceDue: true,
-        },
-      },
-    },
-
-    orderBy: {
-      createdAt: "desc",
-    },
-  });
-
-  return salesOrders.map((order) => {
-    const itemTotal = order.items.reduce(
-      (total, item) => total + Number(item.totalPrice || 0),
-      0,
-    );
-
-    const totalAmount = order.invoice
-      ? Number(order.invoice.totalAmount)
-      : itemTotal;
-
-    return {
-      ...order,
-      totalAmount,
-    };
-  });
-};
 // =========================================================
 // GET PURCHASE ORDER BY ID
 // =========================================================
@@ -392,7 +337,6 @@ export const updatePurchaseOrderStatus = async (
       throw new Error("Purchase order not found");
     }
 
-
     if (
       purchaseOrder.status === "PENDING" &&
       status !== "REJECTED" &&
@@ -562,15 +506,10 @@ export const confirmPharmaPurchaseOrder = async (
   pharmaCompanyId: string,
   items: {
     purchaseOrderItemId: string;
-
     batchId: string;
-
     unitPrice: number;
-
     approvedQuantity: number;
-
     discountPercent?: number;
-
     gstPercent?: number;
   }[],
 ) => {
@@ -582,7 +521,6 @@ export const confirmPharmaPurchaseOrder = async (
     const purchaseOrder = await tx.purchaseOrder.findFirst({
       where: {
         id: purchaseOrderId,
-
         sellerCompanyId: pharmaCompanyId,
       },
 
@@ -643,36 +581,22 @@ export const confirmPharmaPurchaseOrder = async (
     // =====================================================
 
     let subtotal = 0;
-
     let discountAmount = 0;
-
     let taxableAmount = 0;
-
     let cgstAmount = 0;
-
     let sgstAmount = 0;
-
     let igstAmount = 0;
 
     const invoiceItems: {
       medicineId: string;
-
       batchId: string;
-
       quantity: number;
-
       unit: string;
-
       unitPrice: number;
-
       discountPercent: number;
-
       taxableValue: number;
-
       gstPercent: number;
-
       gstAmount: number;
-
       amount: number;
     }[] = [];
 
@@ -688,7 +612,6 @@ export const confirmPharmaPurchaseOrder = async (
     // =====================================================
 
     const sellerState = purchaseOrder.sellerCompany.state?.trim().toLowerCase();
-
     const buyerState = purchaseOrder.buyerCompany.state?.trim().toLowerCase();
 
     const isInterState = Boolean(
@@ -775,11 +698,13 @@ export const confirmPharmaPurchaseOrder = async (
       // ---------------------------------------------------
 
       const batch = await tx.medicineBatch.findFirst({
-  where: {
-    id: requestedItem.batchId,
-    medicineId: medicineId,
-  },
-});
+        where: {
+          id: requestedItem.batchId,
+
+          // FIX: use the validated non-null medicineId
+          medicineId: medicineId,
+        },
+      });
 
       if (!batch) {
         throw new Error(
@@ -824,48 +749,35 @@ export const confirmPharmaPurchaseOrder = async (
         requestedItem.approvedQuantity * requestedItem.unitPrice;
 
       const itemDiscount = grossAmount * (discountPercent / 100);
-
       const itemTaxable = grossAmount - itemDiscount;
-
       const itemGst = itemTaxable * (gstPercent / 100);
-
       const itemAmount = itemTaxable + itemGst;
 
       subtotal += grossAmount;
-
       discountAmount += itemDiscount;
-
       taxableAmount += itemTaxable;
 
       if (isInterState) {
         igstAmount += itemGst;
       } else {
         cgstAmount += itemGst / 2;
-
         sgstAmount += itemGst / 2;
       }
 
       invoiceItems.push({
-  medicineId: medicineId,
+        // FIX: use the validated non-null medicineId
+        medicineId: medicineId,
 
-  batchId: requestedItem.batchId,
-
-  quantity: requestedItem.approvedQuantity,
-
-  unit: "Unit",
-
-  unitPrice: requestedItem.unitPrice,
-
-  discountPercent,
-
-  taxableValue: money(itemTaxable),
-
-  gstPercent,
-
-  gstAmount: money(itemGst),
-
-  amount: money(itemAmount),
-});
+        batchId: requestedItem.batchId,
+        quantity: requestedItem.approvedQuantity,
+        unit: "Unit",
+        unitPrice: requestedItem.unitPrice,
+        discountPercent,
+        taxableValue: money(itemTaxable),
+        gstPercent,
+        gstAmount: money(itemGst),
+        amount: money(itemAmount),
+      });
     }
 
     // =====================================================
@@ -873,19 +785,13 @@ export const confirmPharmaPurchaseOrder = async (
     // =====================================================
 
     subtotal = money(subtotal);
-
     discountAmount = money(discountAmount);
-
     taxableAmount = money(taxableAmount);
-
     cgstAmount = money(cgstAmount);
-
     sgstAmount = money(sgstAmount);
-
     igstAmount = money(igstAmount);
 
     const totalGst = money(cgstAmount + sgstAmount + igstAmount);
-
     const invoiceTotal = money(taxableAmount + totalGst);
 
     // =====================================================
@@ -903,11 +809,8 @@ export const confirmPharmaPurchaseOrder = async (
 
         data: {
           quantity: requestedItem.approvedQuantity,
-
           batchId: requestedItem.batchId,
-
           unitPrice: requestedItem.unitPrice,
-
           totalPrice: money(itemTotal),
         },
       });
@@ -923,47 +826,26 @@ export const confirmPharmaPurchaseOrder = async (
 
     const invoice = await createInvoiceInTransaction(tx, {
       invoiceNumber: `INV-${Date.now()}`,
-
       purchaseOrderId: purchaseOrder.id,
-
       sellerCompanyId: purchaseOrder.sellerCompanyId,
-
       buyerCompanyId: purchaseOrder.buyerCompanyId,
-
       sourceWarehouseId: null,
-
       destinationWarehouseId: null,
-
       invoiceDate,
-
       dueDate,
-
       placeOfSupply: purchaseOrder.buyerCompany.state ?? null,
-
       paymentTerms: "Payment due within 30 days",
-
       status: "GENERATED",
-
       subtotal,
-
       discountAmount,
-
       taxableAmount,
-
       cgstAmount,
-
       sgstAmount,
-
       igstAmount,
-
       totalGst,
-
       totalAmount: invoiceTotal,
-
       paidAmount: 0,
-
       balanceDue: invoiceTotal,
-
       items: invoiceItems,
     });
 
@@ -990,7 +872,6 @@ export const confirmPharmaPurchaseOrder = async (
         },
 
         sourceWarehouse: true,
-
         destinationWarehouse: true,
 
         items: {
@@ -1010,18 +891,14 @@ export const confirmPharmaPurchaseOrder = async (
       where: {
         pharmaCompanyId_wholesalerCompanyId: {
           pharmaCompanyId,
-
           wholesalerCompanyId: purchaseOrder.buyerCompanyId,
         },
       },
 
       create: {
         pharmaCompanyId,
-
         wholesalerCompanyId: purchaseOrder.buyerCompanyId,
-
         totalAmount: invoiceTotal,
-
         paidAmount: 0,
       },
 
@@ -1039,9 +916,7 @@ export const confirmPharmaPurchaseOrder = async (
     await tx.notification.create({
       data: {
         senderCompanyId: purchaseOrder.sellerCompanyId,
-
         recipientCompanyId: purchaseOrder.buyerCompanyId,
-
         title: "Order Confirmed - Invoice Sent",
 
         message: `Your purchase order ${purchaseOrder.orderNumber} has been confirmed by ${purchaseOrder.sellerCompany.companyName}. Invoice ${sentInvoice.invoiceNumber} has been generated and sent. Total amount: ₹${invoiceTotal}.`,
@@ -1110,7 +985,6 @@ export const confirmPharmaPurchaseOrder = async (
 
     return {
       ...updatedPurchaseOrder,
-
       invoice: sentInvoice,
     };
   });
