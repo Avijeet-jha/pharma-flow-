@@ -18,6 +18,11 @@ enum CompanyType {
   RETAILER
 }
 
+enum ReturnType {
+  SALES_RETURN
+  PURCHASE_RETURN
+}
+
 enum CompanyStatus {
   PENDING
   ACTIVE
@@ -76,11 +81,13 @@ enum ReturnReason {
 
 enum ReturnRequestStatus {
   REQUESTED
+  APPROVED
+  REJECTED
   IN_TRANSIT
   RECEIVED
-  INSPECTING
+  INSPECTED
+  RESOLVED
   COMPLETED
-  REJECTED
   CANCELLED
 }
 
@@ -102,6 +109,13 @@ enum UserRole {
   PHARMA
   WHOLESALER
   RETAILER
+}
+
+enum ReturnResolutionType {
+  REFUND
+  CREDIT_NOTE
+  REPLACEMENT
+  REJECTED
 }
 
 // =========================================================
@@ -801,6 +815,42 @@ model InvoiceItem {
 // =========================================================
 // MEDICINE RETURN REQUEST
 // =========================================================
+
+model ReturnStatusHistory {
+  id              String   @id @default(uuid())
+  returnRequestId String
+  previousStatus  ReturnRequestStatus?
+  newStatus       ReturnRequestStatus
+  changedBy       String
+  remarks         String?
+  createdAt       DateTime @default(now())
+
+  returnRequest ReturnRequest @relation(
+    fields: [returnRequestId],
+    references: [id],
+    onDelete: Cascade
+  )
+
+  @@index([returnRequestId])
+}
+
+model ReturnResolution {
+  id              String   @id @default(uuid())
+  returnRequestId String   @unique
+  type            ReturnResolutionType
+  amount          Decimal? @db.Decimal(12, 2)
+  referenceNumber String?
+  notes           String?
+  processedAt     DateTime?
+  createdAt       DateTime @default(now())
+
+  returnRequest ReturnRequest @relation(
+    fields: [returnRequestId],
+    references: [id],
+    onDelete: Cascade
+  )
+}
+
 
 model ReturnRequest {
   id String @id @default(uuid())

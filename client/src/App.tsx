@@ -20,6 +20,7 @@ import WarehouseManagement from "./pages/warehouse/WarehouseManagement";
 // SUPPLY CHAIN
 // ============================================================
 import PurchaseOrderManagement from "./pages/supply-chain/PurchaseOrderManagement";
+import SalesManagement from "./pages/supply-chain/SalesManagement";
 import InvoiceManagement from "./pages/supply-chain/InvoiceManagement";
 import DispatchManagement from "./pages/supply-chain/DispatchManagement";
 import InventoryManagement from "./pages/inventory/InventoryManagement";
@@ -269,6 +270,49 @@ function App() {
           </ProtectedRoute>
         }
       />
+
+      {/* ======================================================
+    SALES MANAGEMENT
+====================================================== */}
+
+{/* Pharma Sales */}
+
+<Route
+  path="/pharma/supply-chain/sales"
+  element={
+    <ProtectedRoute allowedRoles={["PHARMA"]}>
+      <MainLayout role="pharma">
+        <SalesManagement />
+      </MainLayout>
+    </ProtectedRoute>
+  }
+/>
+
+{/* Wholesaler Sales */}
+
+<Route
+  path="/wholesaler/supply-chain/sales"
+  element={
+    <ProtectedRoute allowedRoles={["WHOLESALER"]}>
+      <MainLayout role="wholesaler">
+        <SalesManagement />
+      </MainLayout>
+    </ProtectedRoute>
+  }
+/>
+
+{/* Retailer Sales */}
+
+<Route
+  path="/retailer/supply-chain/sales"
+  element={
+    <ProtectedRoute allowedRoles={["RETAILER"]}>
+      <MainLayout role="retailer">
+        <SalesManagement />
+      </MainLayout>
+    </ProtectedRoute>
+  }
+/>
 
       {/* ======================================================
           WHOLESALER
