@@ -115,7 +115,6 @@ enum ReturnResolutionType {
   REFUND
   CREDIT_NOTE
   REPLACEMENT
-  REJECTED
 }
 
 // =========================================================
@@ -825,11 +824,7 @@ model ReturnStatusHistory {
   remarks         String?
   createdAt       DateTime @default(now())
 
-  returnRequest ReturnRequest @relation(
-    fields: [returnRequestId],
-    references: [id],
-    onDelete: Cascade
-  )
+  returnRequest ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
 
   @@index([returnRequestId])
 }
@@ -843,17 +838,16 @@ model ReturnResolution {
   notes           String?
   processedAt     DateTime?
   createdAt       DateTime @default(now())
-
-  returnRequest ReturnRequest @relation(
-    fields: [returnRequestId],
-    references: [id],
-    onDelete: Cascade
-  )
+  returnRequest ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
 }
+
 
 
 model ReturnRequest {
   id String @id @default(uuid())
+
+  // Unique return reference number
+  returnNumber String @unique
 
   // Original delivered dispatch
   dispatchId String
@@ -865,36 +859,49 @@ model ReturnRequest {
   // Return workflow status
   status ReturnRequestStatus @default(REQUESTED)
 
-  // Optional notes for the return request
+  // Notes
   notes String?
 
   // Workflow timestamps
-  receivedAt  DateTime?
-  inspectedAt DateTime?
-  completedAt DateTime?
+  approvedAt   DateTime?
+  rejectedAt   DateTime?
+  dispatchedAt DateTime?
+  receivedAt   DateTime?
+  inspectedAt  DateTime?
+  completedAt  DateTime?
+
+  // Resolution details
+  resolutionType  ReturnResolutionType?
+  resolutionNotes String?
 
   // Relationships
   dispatch      Dispatch @relation(fields: [dispatchId], references: [id])
   buyerCompany  Company  @relation("ReturnBuyer", fields: [buyerCompanyId], references: [id])
   sellerCompany Company  @relation("ReturnSeller", fields: [sellerCompanyId], references: [id])
 
-  // Returned medicines and batches
+  // Returned medicines
   items ReturnItem[]
+
+  // Audit history and resolution
+  statusHistory ReturnStatusHistory[]
+  resolution    ReturnResolution?
 
   // Audit timestamps
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // Query indexes
+  // Indexes
   @@index([dispatchId])
   @@index([buyerCompanyId])
   @@index([sellerCompanyId])
   @@index([status])
 }
 
+
 // =========================================================
 // MEDICINE RETURN ITEM
 // =========================================================
+
 
 model ReturnItem {
   id String @id @default(uuid())
@@ -902,17 +909,21 @@ model ReturnItem {
   returnRequestId String
   batchId         String
 
-  // Quantity the buyer is requesting to return
+  // Quantity requested by the buyer
   quantity Int
 
-  // Reason selected by the buyer
-  reason ReturnReason
+  // Return reason
+  reason      ReturnReason
   description String?
+
+  // Seller approval and receiving
+  approvedQuantity Int @default(0)
+  receivedQuantity Int @default(0)
 
   // Inspection progress
   inspectionStatus ReturnInspectionStatus @default(PENDING)
 
-  // Final quantity breakdown, recorded during inspection
+  // Final inspection quantity breakdown
   acceptedQuantity    Int @default(0)
   defectiveQuantity   Int @default(0)
   expiredQuantity     Int @default(0)
@@ -920,9 +931,9 @@ model ReturnItem {
 
   notes String?
 
-  returnRequest ReturnRequest @relation(fields: [returnRequestId],references: [id],onDelete: Cascade)
-
-  batch MedicineBatch @relation(fields: [batchId],references: [id])
+  // Relationships
+  returnRequest ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+  batch         MedicineBatch @relation(fields: [batchId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
