@@ -18,11 +18,6 @@ enum CompanyType {
   RETAILER
 }
 
-enum ReturnType {
-  SALES_RETURN
-  PURCHASE_RETURN
-}
-
 enum CompanyStatus {
   PENDING
   ACTIVE
