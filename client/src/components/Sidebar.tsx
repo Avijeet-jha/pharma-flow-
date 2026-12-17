@@ -41,24 +41,6 @@
       useState(isCompanySection);
 
     /* =========================
-      SUPPLY CHAIN STATE
-    ========================= */
-
-    const isSupplyChainSection =
-      location.pathname.startsWith(
-        "/pharma/supply-chain"
-      ) ||
-      location.pathname.startsWith(
-        "/wholesaler/supply-chain"
-      ) ||
-      location.pathname.startsWith(
-        "/retailer/supply-chain"
-      );
-
-    const [supplyChainOpen, setSupplyChainOpen] =
-      useState(isSupplyChainSection);
-
-    /* =========================
       ROLE CHECKS
     ========================= */
 
@@ -418,129 +400,41 @@
                 }
               />
 
-              {/* =========================
-                  SUPPLY CHAIN
-              ========================= */}
+              {/* SUPPLY CHAIN PAGES - DISPLAYED DIRECTLY */}
 
-              <div>
+              {!isPharma && (
+                <SidebarItem
+                  onNavigate={onClose}
+                  icon={<ShoppingCart size={20} />}
+                  text="Purchase Orders"
+                  path={`${supplyChainPath}/purchase-orders`}
+                  active={location.pathname === `${supplyChainPath}/purchase-orders`}
+                />
+              )}
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSupplyChainOpen(
-                      !supplyChainOpen
-                    )
-                  }
-                  className={`
-                    flex
-                    items-center
-                    justify-between
-                    w-full
-                    px-4
-                    py-3
-                    rounded-lg
-                    transition
-                    ${
-                      isSupplyChainSection
-                        ? "bg-slate-800"
-                        : "hover:bg-slate-800"
-                    }
-                  `}
-                >
+              <SidebarItem
+                onNavigate={onClose}
+                icon={<Truck size={20} />}
+                text="Dispatches"
+                path={`${supplyChainPath}/dispatches`}
+                active={location.pathname === `${supplyChainPath}/dispatches`}
+              />
 
-                  <div className="flex items-center gap-3">
+              <SidebarItem
+                onNavigate={onClose}
+                icon={<Receipt size={20} />}
+                text={isPharma ? "Order Review" : "Sales"}
+                path={`${supplyChainPath}/sales`}
+                active={location.pathname === `${supplyChainPath}/sales`}
+              />
 
-                    <ShoppingCart size={20} />
-
-                    <span>
-                      Supply Chain
-                    </span>
-
-                  </div>
-
-                  {supplyChainOpen ? (
-                    <ChevronDown size={18} />
-                  ) : (
-                    <ChevronRight size={18} />
-                  )}
-
-                </button>
-
-                {/* =========================
-                    SUPPLY CHAIN SUBMENU
-                ========================= */}
-
-                {supplyChainOpen && (
-                  <div
-                    className="
-                      ml-10
-                      mt-2
-                      space-y-1
-                      border-l
-                      border-slate-700
-                      pl-3
-                    "
-                  >
-
-                    {/* Purchase Orders remain available to buyer roles only. */}
-                    {!isPharma && (
-                      <SidebarItem onNavigate={onClose}
-                        icon={<ShoppingCart size={17} />}
-                        text="Purchase Orders"
-                        path={`${supplyChainPath}/purchase-orders`}
-                        active={
-                          location.pathname ===
-                          `${supplyChainPath}/purchase-orders`
-                        }
-                      />
-                    )}
-
-                    {/* Dispatches */}
-
-                    <SidebarItem onNavigate={onClose}
-                      icon={
-                        <Truck size={17} />
-                      }
-                      text="Dispatches"
-                      path={`${supplyChainPath}/dispatches`}
-                      active={
-                        location.pathname ===
-                        `${supplyChainPath}/dispatches`
-                      }
-                    />
-
-                    {/* Sales */}
-
-                    <SidebarItem onNavigate={onClose}
-                      icon={
-                        <Receipt size={17} />
-                      }
-                      text={isPharma ? "Order Review" : "Sales"}
-                      path={`${supplyChainPath}/sales`}
-                      active={
-                        location.pathname ===
-                        `${supplyChainPath}/sales`
-                      }
-                    />
-
-                    {/* Returns */}
-
-                    <SidebarItem onNavigate={onClose}
-                      icon={
-                        <RotateCcw size={17} />
-                      }
-                      text="Returns"
-                      path={`${supplyChainPath}/returns`}
-                      active={
-                        location.pathname ===
-                        `${supplyChainPath}/returns`
-                      }
-                    />
-
-                  </div>
-                )}
-
-              </div>
+              <SidebarItem
+                onNavigate={onClose}
+                icon={<RotateCcw size={20} />}
+                text="Returns"
+                path={`${supplyChainPath}/returns`}
+                active={location.pathname === `${supplyChainPath}/returns`}
+              />
 
               {/* =========================
                   SETTINGS
