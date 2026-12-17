@@ -22,10 +22,6 @@ function CompanyManagement() {
             Company Management
           </h1>
 
-          <p className="text-gray-500 mt-2">
-            Manage every company registered on the PharmaFlow platform.
-          </p>
-
         </div>
 
         {/* Module Cards */}
