@@ -366,17 +366,6 @@ function Navbar({ role, onToggleSidebar }: NavbarProps) {
 
   const adminRef = useRef<HTMLDivElement | null>(null);
 
-  /* =======================================================
-     ROLE NAMES
-     ======================================================= */
-
-  const roleNames: Record<string, string> = {
-    admin: "Super Admin Command Center",
-    pharma: "Pharma Company",
-    wholesaler: "Wholesaler",
-    retailer: "Retailer",
-  };
-
   const roleDisplayNames: Record<string, string> = {
     admin: "Super Admin",
     pharma: "Pharma Company",
@@ -388,12 +377,6 @@ function Navbar({ role, onToggleSidebar }: NavbarProps) {
 
   const displayRole = roleDisplayNames[currentRole] || "User";
 
-  const accountDescription: Record<string, string> = {
-    admin: "Administrator",
-    pharma: "Pharma Company Account",
-    wholesaler: "Wholesaler Account",
-    retailer: "Retailer Account",
-  };
   /* =======================================================
      FETCH UNREAD COUNT
      ======================================================= */
