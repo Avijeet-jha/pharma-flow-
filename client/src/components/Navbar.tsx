@@ -1254,6 +1254,12 @@ function Navbar({ role, onToggleSidebar }: NavbarProps) {
     "
             >
               <User size={22} aria-hidden="true" />
+              <span className="font-medium">{displayRole}</span>
+              <span
+                className={`text-xs transition-transform ${showAdminMenu ? "rotate-180" : ""}`}
+              >
+                ▲
+              </span>
             </button>
 
             {showAdminMenu && (
