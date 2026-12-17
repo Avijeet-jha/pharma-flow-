@@ -107,9 +107,6 @@ export default function WholesalerDashboard() {
               <Building2 className="w-8 h-8 text-indigo-600" />
               Wholesale Distribution Hub
             </h1>
-            <p className="text-slate-500 mt-1 text-sm">
-              Procure from pharma manufacturers, track inbound dispatches, manage warehouse stock, and supply retailers.
-            </p>
           </div>
           <div className="flex items-center gap-3">
             <button
