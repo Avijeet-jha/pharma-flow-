@@ -211,26 +211,16 @@ function ReturnManagement() {
 
   const submitPickup = () => {
     if (!activeReturn) return;
-    // The backend moves the whole request to IN_TRANSIT in one operation,
-    // so confirm the full remaining approved quantity for every item.
     const items = activeReturn.items
-      .map(item => ({
-        returnItemId: item.id,
-        pickedUpQuantity: item.approvedQuantity - item.pickedUpQuantity
-      }))
+      .map(item => ({ returnItemId: item.id, pickedUpQuantity: Number(numbers[item.id] ?? item.approvedQuantity) }))
       .filter(item => item.pickedUpQuantity > 0);
     void runAction(() => confirmReturnPickup(activeReturn.id, items), "Pickup confirmation submitted.");
   };
 
   const submitReceive = () => {
     if (!activeReturn || !destinationWarehouseId) return;
-    // Receiving changes the whole request to RECEIVED, so receive every
-    // remaining picked-up quantity in this operation.
     const items = activeReturn.items
-      .map(item => ({
-        returnItemId: item.id,
-        receivedQuantity: item.pickedUpQuantity - item.receivedQuantity
-      }))
+      .map(item => ({ returnItemId: item.id, receivedQuantity: Number(numbers[item.id] ?? (item.pickedUpQuantity - item.receivedQuantity)) }))
       .filter(item => item.receivedQuantity > 0);
     void runAction(() => receiveReturn(activeReturn.id, {
       destinationWarehouseId, items, remarks: remarks.trim() || undefined
@@ -459,7 +449,7 @@ function ReturnManagement() {
             {isBuyer(activeReturn) && activeReturn.status === "APPROVED" && (
               <ActionPanel title="Confirm pickup — Buyer">
                 <p className="text-xs text-slate-500">Enter quantities handed over to the transporter. Buyer inventory is deducted when pickup is confirmed.</p>
-                {activeReturn.items.filter(item => item.approvedQuantity > item.pickedUpQuantity).map(item => <div key={item.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm"><p className="font-semibold text-slate-800">{medicineName(item)}</p><p className="mt-1 text-xs text-slate-500">Quantity to hand over: <strong>{item.approvedQuantity - item.pickedUpQuantity}</strong></p></div>)}
+                {activeReturn.items.filter(item => item.approvedQuantity > item.pickedUpQuantity).map(item => <NumberField key={item.id} label={`${medicineName(item)} · remaining approved: ${item.approvedQuantity - item.pickedUpQuantity}`} value={numbers[item.id] ?? String(item.approvedQuantity - item.pickedUpQuantity)} onChange={v => updateNumber(item.id, v)} max={item.approvedQuantity - item.pickedUpQuantity} />)}
                 <ActionButton busy={actionBusy} onClick={submitPickup}>Confirm Pickup</ActionButton>
               </ActionPanel>
             )}
@@ -468,7 +458,7 @@ function ReturnManagement() {
               <ActionPanel title="Receive returned medicines — Seller">
                 <label className="block text-xs font-semibold text-slate-600">Receiving warehouse</label>
                 <select value={destinationWarehouseId} onChange={e => setDestinationWarehouseId(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">{warehouses.map(w => <option key={w.id} value={w.id}>{w.warehouseName}</option>)}</select>
-                {activeReturn.items.filter(item => item.pickedUpQuantity > item.receivedQuantity).map(item => <div key={item.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm"><p className="font-semibold text-slate-800">{medicineName(item)}</p><p className="mt-1 text-xs text-slate-500">Quantity to receive: <strong>{item.pickedUpQuantity - item.receivedQuantity}</strong></p></div>)}
+                {activeReturn.items.filter(item => item.pickedUpQuantity > item.receivedQuantity).map(item => <NumberField key={item.id} label={`${medicineName(item)} · pending receipt: ${item.pickedUpQuantity - item.receivedQuantity}`} value={numbers[item.id] ?? String(item.pickedUpQuantity - item.receivedQuantity)} onChange={v => updateNumber(item.id, v)} max={item.pickedUpQuantity - item.receivedQuantity} />)}
                 <textarea rows={2} value={remarks} onChange={e => setRemarks(e.target.value)} placeholder="Receiving remarks" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
                 <ActionButton busy={actionBusy} onClick={submitReceive}>Confirm Receipt</ActionButton>
               </ActionPanel>
