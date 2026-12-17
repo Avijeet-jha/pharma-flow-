@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 
 import Login from "./pages/login.tsx";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -250,13 +250,12 @@ function App() {
           Pharma - Purchase Orders
       ------------------------------------------------------ */}
 
+      {/* Legacy Pharma Purchase Orders URL redirects to the Pharma Order Review page. */}
       <Route
         path="/pharma/supply-chain/purchase-orders"
         element={
           <ProtectedRoute allowedRoles={["PHARMA"]}>
-            <MainLayout role="pharma">
-              <PurchaseOrderManagement />
-            </MainLayout>
+            <Navigate to="/pharma/supply-chain/sales" replace />
           </ProtectedRoute>
         }
       />
@@ -283,7 +282,7 @@ function App() {
   element={
     <ProtectedRoute allowedRoles={["PHARMA"]}>
       <MainLayout role="pharma">
-        <SalesManagement />
+        <PurchaseOrderManagement />
       </MainLayout>
     </ProtectedRoute>
   }
