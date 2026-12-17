@@ -46,13 +46,6 @@ function ReturnManagement() {
   const [returns, setReturns] = useState<ReturnRequest[]>([]);
   const [dispatches, setDispatches] = useState<ReturnDispatch[]>([]);
   const [warehouses, setWarehouses] = useState<ReturnWarehouse[]>([]);
-  const [role, setRole] = useState(() => {
-    try {
-      const user = JSON.parse(localStorage.getItem("user") || "null") ||
-        JSON.parse(sessionStorage.getItem("user") || "null");
-      return String(user?.role || "").toUpperCase();
-    } catch { return ""; }
-  });
   const [companyId, setCompanyId] = useState(() => {
     try {
       const user = JSON.parse(localStorage.getItem("user") || "null") ||
@@ -101,7 +94,6 @@ function ReturnManagement() {
         const user = JSON.parse(localStorage.getItem("user") || "null") ||
           JSON.parse(sessionStorage.getItem("user") || "null");
         if (user?.companyId) setCompanyId(user.companyId);
-        if (user?.role) setRole(String(user.role).toUpperCase());
       } catch { /* API response remains authoritative for access control */ }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load return data");
