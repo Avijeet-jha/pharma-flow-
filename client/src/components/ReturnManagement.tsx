@@ -306,8 +306,6 @@ function ReturnManagement() {
           <div className="flex items-center gap-2">
             <RotateCcw className="text-blue-600" size={24} />
             <h1 className="text-2xl font-bold text-slate-900">Return Management</h1>
-          </div>
-          <p className="mt-1 text-sm text-slate-500">Manage purchase returns and sales returns across your supply chain.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => void loadData(true)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
