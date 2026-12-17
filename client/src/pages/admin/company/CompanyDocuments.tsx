@@ -472,12 +472,6 @@ function CompanyDocuments() {
             Company Documents
           </h1>
 
-          <p className="text-gray-500 mt-1">
-            Review documents submitted by{" "}
-            {company?.companyName ||
-              "company"}
-          </p>
-
         </div>
 
         {company && (
