@@ -1,3 +1,4 @@
+import { useState } from "react";
 import Navbar from "../components/Navbar";
 import Sidebar from "../components/Sidebar";
 
@@ -14,18 +15,33 @@ function MainLayout({
   // lowercase role values such as:
   // "admin", "pharma", "wholesaler", "retailer"
   const normalizedRole = role.toLowerCase();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
     <div className="min-h-screen bg-slate-100">
-      <Navbar role={normalizedRole} />
+      <Navbar
+        role={normalizedRole}
+        onToggleSidebar={() => setSidebarOpen((open) => !open)}
+      />
 
-      <div className="flex">
-        <Sidebar role={normalizedRole} />
+      {sidebarOpen && (
+        <>
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 top-16 z-40 bg-black/40"
+          />
+          <Sidebar
+            role={normalizedRole}
+            onClose={() => setSidebarOpen(false)}
+          />
+        </>
+      )}
 
-        <main className="min-w-0 flex-1 p-6">
+      <main className="min-w-0 flex-1 p-6">
           {children}
-        </main>
-      </div>
+      </main>
     </div>
   );
 }
