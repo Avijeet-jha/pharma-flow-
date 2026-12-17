@@ -105,11 +105,6 @@ function CompanyPerformance() {
           <h1 className="text-3xl font-bold text-gray-800">
             Company Performance
           </h1>
-
-          <p className="text-gray-500 mt-1">
-            View sales, purchases, inventory and
-            operational performance of companies.
-          </p>
         </div>
 
         {loading && (

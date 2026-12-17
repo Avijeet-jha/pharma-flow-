@@ -252,10 +252,6 @@ function CompanyPerformanceDetails() {
                 Company Performance
               </h1>
 
-              <p className="text-gray-500 mt-1">
-                {company.companyName}
-              </p>
-
             </div>
 
             <span

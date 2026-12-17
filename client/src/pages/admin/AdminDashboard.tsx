@@ -259,11 +259,6 @@ function AdminDashboard() {
             Dashboard Overview
           </h1>
 
-          <p className="text-gray-500 mt-1">
-            Welcome back! Here's what's happening
-            across the PharmaFlow platform.
-          </p>
-
         </div>
 
 

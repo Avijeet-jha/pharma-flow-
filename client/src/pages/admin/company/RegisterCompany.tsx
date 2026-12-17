@@ -108,10 +108,6 @@ function RegisterCompany() {
           <h1 className="text-3xl font-bold text-gray-800">
             Register Company
           </h1>
-
-          <p className="text-gray-500 mt-1">
-            Register a new pharmaceutical company on PharmaFlow.
-          </p>
         </div>
 
         {/* Success Message */}

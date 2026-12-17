@@ -204,11 +204,6 @@ function MarketInsights() {
             <h1 className="text-3xl font-bold text-gray-800">
               Market Insights
             </h1>
-
-            <p className="text-gray-500 mt-1">
-              Understand pharmaceutical market demand,
-              trends, performance and emerging opportunities.
-            </p>
           </div>
 
           <div className="flex gap-2 bg-white border rounded-lg p-1">
