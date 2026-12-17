@@ -316,6 +316,43 @@ function App() {
 />
 
       {/* ======================================================
+          RETURN MANAGEMENT - PHARMA / WHOLESALER / RETAILER
+      ====================================================== */}
+
+      <Route
+        path="/pharma/supply-chain/returns"
+        element={
+          <ProtectedRoute allowedRoles={["PHARMA"]}>
+            <MainLayout role="pharma">
+              <ReturnManagement />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/wholesaler/supply-chain/returns"
+        element={
+          <ProtectedRoute allowedRoles={["WHOLESALER"]}>
+            <MainLayout role="wholesaler">
+              <ReturnManagement />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/retailer/supply-chain/returns"
+        element={
+          <ProtectedRoute allowedRoles={["RETAILER"]}>
+            <MainLayout role="retailer">
+              <ReturnManagement />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* ======================================================
           WHOLESALER
       ====================================================== */}
 
