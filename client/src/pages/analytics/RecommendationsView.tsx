@@ -133,9 +133,6 @@ export default function RecommendationsView() {
             <Sparkles className="w-8 h-8 text-indigo-600" />
             Predictive Reorder Recommendations
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">
-            Demand-velocity driven procurement suggestions to avoid stockouts and optimize inventory turnover.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <button
