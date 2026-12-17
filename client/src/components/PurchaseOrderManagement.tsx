@@ -24,7 +24,7 @@ import {
   type BatchOption,
   type PurchaseOrder,
   type AvailabilityData,
-} from "../../services/purchaseOrder.service";
+} from "../services/purchaseOrder.service";
 
 
 type ConfirmItemInput = {

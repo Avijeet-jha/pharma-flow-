@@ -9,7 +9,7 @@ import {
   receiveReturn, resolveReturn, reviewReturn,
   type ReturnDispatch, type ReturnItem, type ReturnReason,
   type ReturnRequest, type ReturnWarehouse
-} from "../../services/return.service";
+} from "../services/return.service";
 
 type TabKey = "ALL" | "MINE" | "INCOMING";
 type DraftLine = { batchId: string; quantity: string; reason: ReturnReason; description: string };

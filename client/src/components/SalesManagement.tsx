@@ -19,7 +19,7 @@ import {
 import {
   getPurchaseOrders,
   type PurchaseOrder,
-} from "../../services/purchaseOrder.service";
+} from "../services/purchaseOrder.service";
 
 /* =========================================================
    TYPES

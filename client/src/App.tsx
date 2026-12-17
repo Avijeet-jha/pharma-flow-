@@ -19,11 +19,11 @@ import WarehouseManagement from "./pages/warehouse/WarehouseManagement";
 // ============================================================
 // SUPPLY CHAIN
 // ============================================================
-import PurchaseOrderManagement from "./pages/supply-chain/PurchaseOrderManagement";
-import SalesManagement from "./pages/supply-chain/SalesManagement";
+import PurchaseOrderManagement from "./components/PurchaseOrderManagement.tsx";
+import SalesManagement from "./components/SalesManagement.tsx";
 import InvoiceManagement from "./pages/supply-chain/InvoiceManagement";
 import DispatchManagement from "./pages/supply-chain/DispatchManagement";
-import ReturnManagement from "./pages/supply-chain/ReturnManagement";
+import ReturnManagement from "./components/ReturnManagement.tsx";
 import InventoryManagement from "./pages/inventory/InventoryManagement";
 import ExpiryManagement from "./pages/inventory/ExpiryManagement";
 
