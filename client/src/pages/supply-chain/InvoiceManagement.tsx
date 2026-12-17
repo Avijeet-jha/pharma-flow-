@@ -416,9 +416,6 @@ export default function InvoiceManagement() {
             <FileText className="w-8 h-8 text-blue-600" />
             Tax Invoices & Payments
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">
-            Generate, track, and reconcile compliant GST pharmaceutical invoices across your supply chain.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <button
