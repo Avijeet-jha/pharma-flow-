@@ -231,6 +231,10 @@ model Warehouse {
   sourceDispatches      Dispatch[] @relation("SourceWarehouse")
   destinationDispatches Dispatch[] @relation("DestinationWarehouse")
 
+  // Medicine Returns
+outgoingReturns ReturnRequest[] @relation("ReturnSourceWarehouse")
+incomingReturns ReturnRequest[] @relation("ReturnDestinationWarehouse")
+
   // Invoice
   sourceInvoices      Invoice[] @relation("InvoiceSourceWarehouse")
   destinationInvoices Invoice[] @relation("InvoiceDestinationWarehouse")
@@ -839,23 +843,27 @@ model ReturnResolution {
 
 
 model ReturnRequest {
-  id String @id @default(uuid())
-
-  // Unique return reference number
+  id           String @id @default(uuid())
   returnNumber String @unique
 
   // Original delivered dispatch
   dispatchId String
 
-  // Companies involved in the original transaction
+  // Buyer and seller
   buyerCompanyId  String
   sellerCompanyId String
 
-  // Return workflow status
   status ReturnRequestStatus @default(REQUESTED)
+  notes  String?
 
-  // Notes
-  notes String?
+  // Return warehouses
+  sourceWarehouseId      String?
+  destinationWarehouseId String?
+
+  // Pickup information
+  pickupConfirmedAt DateTime?
+  transporterName   String?
+  trackingNumber    String?
 
   // Workflow timestamps
   approvedAt   DateTime?
@@ -865,31 +873,34 @@ model ReturnRequest {
   inspectedAt  DateTime?
   completedAt  DateTime?
 
-  // Resolution details
+  // Resolution
   resolutionType  ReturnResolutionType?
   resolutionNotes String?
 
   // Relationships
-  dispatch      Dispatch @relation(fields: [dispatchId], references: [id])
-  buyerCompany  Company  @relation("ReturnBuyer", fields: [buyerCompanyId], references: [id])
-  sellerCompany Company  @relation("ReturnSeller", fields: [sellerCompanyId], references: [id])
+  dispatch Dispatch @relation(fields: [dispatchId], references: [id])
 
-  // Returned medicines
-  items ReturnItem[]
+  buyerCompany Company @relation("ReturnBuyer", fields: [buyerCompanyId], references: [id])
 
-  // Audit history and resolution
+  sellerCompany Company @relation("ReturnSeller", fields: [sellerCompanyId], references: [id])
+
+  sourceWarehouse Warehouse? @relation("ReturnSourceWarehouse", fields: [sourceWarehouseId], references: [id])
+
+  destinationWarehouse Warehouse? @relation("ReturnDestinationWarehouse", fields: [destinationWarehouseId], references: [id])
+
+  items         ReturnItem[]
   statusHistory ReturnStatusHistory[]
   resolution    ReturnResolution?
 
-  // Audit timestamps
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // Indexes
   @@index([dispatchId])
   @@index([buyerCompanyId])
   @@index([sellerCompanyId])
   @@index([status])
+  @@index([sourceWarehouseId])
+  @@index([destinationWarehouseId])
 }
 
 
@@ -898,27 +909,33 @@ model ReturnRequest {
 // =========================================================
 
 
+
 model ReturnItem {
   id String @id @default(uuid())
 
   returnRequestId String
   batchId         String
 
-  // Quantity requested by the buyer
+  // Buyer requested quantity
   quantity Int
 
-  // Return reason
   reason      ReturnReason
   description String?
 
-  // Seller approval and receiving
+  // Seller approval
   approvedQuantity Int @default(0)
+
+  // Pickup scheduling and confirmation
+  pickupDeadline   DateTime?
+  pickedUpAt       DateTime?
+  pickedUpQuantity Int @default(0)
+
+  // Seller receiving
   receivedQuantity Int @default(0)
 
-  // Inspection progress
+  // Inspection
   inspectionStatus ReturnInspectionStatus @default(PENDING)
 
-  // Final inspection quantity breakdown
   acceptedQuantity    Int @default(0)
   defectiveQuantity   Int @default(0)
   expiredQuantity     Int @default(0)
@@ -926,9 +943,9 @@ model ReturnItem {
 
   notes String?
 
-  // Relationships
   returnRequest ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
-  batch         MedicineBatch @relation(fields: [batchId], references: [id])
+
+  batch MedicineBatch @relation(fields: [batchId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
