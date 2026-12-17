@@ -163,7 +163,7 @@ export default function PurchaseOrderManagement() {
   const [confirmingOrder, setConfirmingOrder] = useState(false);
   const [orderToConfirm, setOrderToConfirm] = useState<PurchaseOrder | null>(null);
   const [confirmInputs, setConfirmInputs] = useState<ConfirmItemInput[]>([]);
-  const [confirmStep, setConfirmStep] = useState<1 | 2 | 3>(1);
+  const [confirmStep, setConfirmStep] = useState<1 | 2>(1);
   const [medicineBatchesMap, setMedicineBatchesMap] = useState<Record<string, BatchOption[]>>({});
   const [loadingBatches, setLoadingBatches] = useState(false);
 
@@ -1469,37 +1469,53 @@ export default function PurchaseOrderManagement() {
       )}
 
       {/* =======================================================
-          MODAL 2: PHARMA ORDER REVIEW & CONFIRMATION (3 STEPS)
+          MODAL 2: COMPACT PHARMA ORDER REVIEW (2 STEPS)
       ======================================================= */}
       {showConfirmModal && orderToConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-          <div className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4">
+          <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+              <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-bold text-slate-900">Confirm Purchase Order & Generate Invoice</h2>
-                <p className="text-xs text-slate-500">Review buyer details, confirm quantities and pricing, then generate the invoice.</p>
+                <p className="mt-0.5 text-xs text-slate-500">Review buyer details, confirm quantities and pricing, then generate the invoice.</p>
+                <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                  <div><span className="text-slate-500">Buyer: </span><strong className="text-slate-800">{orderToConfirm.buyerCompany?.companyName || "Wholesaler"}</strong></div>
+                  <div><span className="text-slate-500">Order: </span><strong className="text-slate-800">{orderToConfirm.orderNumber || orderToConfirm.id}</strong></div>
+                  <div className="sm:col-span-2"><span className="text-slate-500">Address: </span><strong className="font-medium text-slate-800">{[orderToConfirm.buyerCompany?.address, orderToConfirm.buyerCompany?.city, orderToConfirm.buyerCompany?.state, orderToConfirm.buyerCompany?.pincode].filter(Boolean).join(", ") || "Address not available"}</strong></div>
+                  <div><span className="text-slate-500">Request Date: </span><strong className="text-slate-800">{formatDate(orderToConfirm.createdAt)}</strong></div>
+                  {orderToConfirm.buyerCompany?.phone && <div><span className="text-slate-500">Phone: </span><strong className="text-slate-800">{orderToConfirm.buyerCompany.phone}</strong></div>}
+                  {orderToConfirm.buyerCompany?.email && <div><span className="text-slate-500">Email: </span><strong className="text-slate-800">{orderToConfirm.buyerCompany.email}</strong></div>}
+                  {orderToConfirm.notes && <div className="sm:col-span-2 lg:col-span-4"><span className="text-slate-500">Buyer request: </span><span className="whitespace-pre-wrap font-medium text-slate-800">{orderToConfirm.notes}</span></div>}
+                </div>
               </div>
-              <button type="button" disabled={confirmingOrder} onClick={() => setShowConfirmModal(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50">
-                <X size={20} />
-              </button>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <div className="hidden items-center gap-1 sm:flex">
+                  <button type="button" disabled={confirmingOrder || loadingBatches} onClick={() => setConfirmStep(1)}
+                    aria-current={confirmStep === 1 ? "step" : undefined}
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${confirmStep === 1 ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
+                    1. Order & Pricing
+                  </button>
+                  <ChevronRight size={15} className="text-slate-400" />
+                  <button type="button" disabled={confirmingOrder || loadingBatches} onClick={() => setConfirmStep(2)}
+                    aria-current={confirmStep === 2 ? "step" : undefined}
+                    className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${confirmStep === 2 ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
+                    2. Final Review
+                  </button>
+                </div>
+                <button type="button" disabled={confirmingOrder} onClick={() => setShowConfirmModal(false)} aria-label="Close order review" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50">
+                  <X size={20} />
+                </button>
+              </div>
             </div>
 
-            <div className="border-b border-slate-200 px-6 py-4">
-              <div className="grid grid-cols-3 gap-3">
-                {[
-                  { number: 1, label: "Order Request" },
-                  { number: 2, label: "Confirm Quantity & Price" },
-                  { number: 3, label: "Review & Confirm" },
-                ].map((step) => (
-                  <div key={step.number} className={`rounded-xl border p-3 text-center ${confirmStep === step.number ? "border-blue-500 bg-blue-50 text-blue-700" : confirmStep > step.number ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
-                    <div className="text-xs font-bold">STEP {step.number}</div>
-                    <div className="mt-1 text-sm font-semibold">{step.label}</div>
-                  </div>
-                ))}
-              </div>
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-2 sm:hidden">
+              <button type="button" disabled={confirmingOrder || loadingBatches} onClick={() => setConfirmStep(1)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${confirmStep === 1 ? "bg-blue-600 text-white" : "text-slate-600"}`}>1. Order & Pricing</button>
+              <ChevronRight size={15} className="text-slate-400" />
+              <button type="button" disabled={confirmingOrder || loadingBatches} onClick={() => setConfirmStep(2)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${confirmStep === 2 ? "bg-blue-600 text-white" : "text-slate-600"}`}>2. Final Review</button>
             </div>
 
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
               {loadingBatches ? (
                 <div className="flex min-h-[220px] items-center justify-center">
                   <div className="flex items-center gap-2 text-sm text-slate-500">
@@ -1509,71 +1525,25 @@ export default function PurchaseOrderManagement() {
                 </div>
               ) : (
                 <>
-                  <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                    <h3 className="mb-3 text-sm font-bold text-slate-900">Buyer Details & Order Information</h3>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <p className="text-xs text-slate-500">Buyer / Customer</p>
-                        <p className="text-sm font-semibold text-slate-900">{orderToConfirm.buyerCompany?.companyName || "Wholesaler"}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-slate-500">Order Number</p>
-                        <p className="text-sm font-semibold text-slate-900">{orderToConfirm.orderNumber || orderToConfirm.id}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-slate-500">Address</p>
-                        <p className="text-sm font-medium text-slate-800">
-                          {[orderToConfirm.buyerCompany?.address, orderToConfirm.buyerCompany?.city, orderToConfirm.buyerCompany?.state, orderToConfirm.buyerCompany?.pincode].filter(Boolean).join(", ") || "Address not available"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-slate-500">Request Date</p>
-                        <p className="text-sm font-medium text-slate-800">{formatDate(orderToConfirm.createdAt)}</p>
-                      </div>
-                      {orderToConfirm.buyerCompany?.phone && (
-                        <div><p className="text-xs text-slate-500">Phone</p><p className="text-sm font-medium text-slate-800">{orderToConfirm.buyerCompany.phone}</p></div>
-                      )}
-                      {orderToConfirm.buyerCompany?.email && (
-                        <div><p className="text-xs text-slate-500">Email</p><p className="text-sm font-medium text-slate-800">{orderToConfirm.buyerCompany.email}</p></div>
-                      )}
-                      {orderToConfirm.notes && (
-                        <div className="sm:col-span-2"><p className="text-xs text-slate-500">Buyer Order Request / Notes</p><p className="whitespace-pre-wrap text-sm text-slate-800">{orderToConfirm.notes}</p></div>
-                      )}
-                    </div>
-                  </section>
-
                   {confirmStep === 1 && (
                     <section>
-                      <h3 className="mb-3 text-sm font-bold text-slate-900">Part 1 — Requested Medicines</h3>
-                      <div className="overflow-x-auto rounded-xl border border-slate-200">
-                        <table className="w-full min-w-[520px] text-left text-sm">
-                          <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                            <tr><th className="px-4 py-3">Sr. No.</th><th className="px-4 py-3">Medicine Name</th><th className="px-4 py-3 text-right">Quantity</th></tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {(orderToConfirm.items || []).map((item, idx) => (
-                              <tr key={item.id}>
-                                <td className="px-4 py-3 text-slate-500">{idx + 1}</td>
-                                <td className="px-4 py-3 font-semibold text-slate-800">{item.medicine?.medicineName || "Medicine"}</td>
-                                <td className="px-4 py-3 text-right font-semibold text-slate-800">{item.requestedQuantity}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">Order Request & Quantity / Price Confirmation</h3>
+                          <p className="mt-0.5 text-xs text-slate-500">Review requested quantities, enter confirmed quantities and unit prices, and select the stock batch.</p>
+                        </div>
                       </div>
-                    </section>
-                  )}
-
-                  {confirmStep === 2 && (
-                    <section>
-                      <h3 className="mb-3 text-sm font-bold text-slate-900">Part 2 — Confirm Quantity & Unit Price</h3>
                       <div className="overflow-x-auto rounded-xl border border-slate-200">
-                        <table className="w-full min-w-[950px] text-left text-sm">
+                        <table className="w-full min-w-[980px] text-left text-sm">
                           <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
                             <tr>
-                              <th className="px-4 py-3">Sr. No.</th><th className="px-4 py-3">Medicine Name</th>
-                              <th className="px-4 py-3 text-right">Requested Qty</th><th className="px-4 py-3 text-right">Confirmed Qty</th>
-                              <th className="px-4 py-3">Price per Unit</th><th className="px-4 py-3">Batch</th><th className="px-4 py-3 text-right">Total</th>
+                              <th className="px-4 py-3">Sr. No.</th>
+                              <th className="px-4 py-3">Medicine Name</th>
+                              <th className="px-4 py-3 text-right">Requested Qty</th>
+                              <th className="px-4 py-3 text-right">Confirmed Qty</th>
+                              <th className="px-4 py-3">Price per Unit (₹)</th>
+                              <th className="px-4 py-3">Batch</th>
+                              <th className="px-4 py-3 text-right">Total (₹)</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
@@ -1585,38 +1555,42 @@ export default function PurchaseOrderManagement() {
                                   <td className="px-4 py-3 font-semibold text-slate-800">{inp.medicineName}</td>
                                   <td className="px-4 py-3 text-right text-slate-600">{inp.requestedQuantity}</td>
                                   <td className="px-4 py-3">
-                                    <input type="number" min="1" max={inp.requestedQuantity} value={inp.approvedQuantity}
-                                      onChange={(e) => { const value = Number(e.target.value); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, approvedQuantity: value } : item)); }}
+                                    <input type="text" inputMode="numeric" value={String(inp.approvedQuantity)}
+                                      onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ""); const value = raw === "" ? 0 : Number(raw); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, approvedQuantity: value } : item)); }}
                                       className="w-28 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm outline-none focus:border-blue-500" />
                                   </td>
                                   <td className="px-4 py-3">
-                                    <input type="number" min="0.01" step="0.01" value={inp.unitPrice}
-                                      onChange={(e) => { const value = Number(e.target.value); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, unitPrice: value } : item)); }}
+                                    <input type="text" inputMode="decimal" value={String(inp.unitPrice)}
+                                      onChange={(e) => { const raw = e.target.value.replace(/[^0-9.]/g, ""); const value = raw === "" || raw === "." ? 0 : Number(raw); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, unitPrice: value } : item)); }}
                                       className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm outline-none focus:border-blue-500" />
                                   </td>
                                   <td className="px-4 py-3">
                                     <select value={inp.batchId}
-                                      onChange={(e) => { const batchId = e.target.value; const batch = availableBatches.find((entry) => entry.id === batchId); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, batchId, unitPrice: batch?.mrp ? Number(batch.mrp) : item.unitPrice } : item)); }}
+                                      onChange={(e) => { const batchId = e.target.value; setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, batchId } : item)); }}
                                       className="w-56 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500">
                                       <option value="">Select batch</option>
                                       {availableBatches.map((batch) => <option key={batch.id} value={batch.id}>{batch.batchNumber} (Available: {batch.quantity}, Exp: {formatDate(batch.expiryDate)})</option>)}
                                     </select>
                                   </td>
-                                  <td className="px-4 py-3 text-right font-bold text-slate-900">
-                                    {formatCurrency(inp.approvedQuantity * inp.unitPrice)}
-                                  </td>
+                                  <td className="px-4 py-3 text-right font-bold text-slate-900">{formatCurrency(inp.approvedQuantity * inp.unitPrice)}</td>
                                 </tr>
                               );
                             })}
                           </tbody>
                         </table>
                       </div>
+                      <div className="mt-3 flex justify-end">
+                        <div className="rounded-lg bg-slate-50 px-4 py-2 text-sm"><span className="text-slate-500">Items subtotal: </span><strong className="text-slate-900">{formatCurrency(confirmInputs.reduce((sum, item) => sum + item.approvedQuantity * item.unitPrice, 0))}</strong></div>
+                      </div>
                     </section>
                   )}
 
-                  {confirmStep === 3 && (
+                  {confirmStep === 2 && (
                     <section className="space-y-4">
-                      <h3 className="text-sm font-bold text-slate-900">Part 3 — Review Order, Discount & GST</h3>
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">Final Review — Discount, GST & Invoice Total</h3>
+                        <p className="mt-0.5 text-xs text-slate-500">Check the confirmed items and apply discount and GST before generating the invoice.</p>
+                      </div>
                       <div className="overflow-x-auto rounded-xl border border-slate-200">
                         <table className="w-full min-w-[900px] text-left text-sm">
                           <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
@@ -1634,8 +1608,8 @@ export default function PurchaseOrderManagement() {
                                   <td className="px-4 py-3 text-right">{inp.approvedQuantity}</td>
                                   <td className="px-4 py-3 text-right">{formatCurrency(inp.unitPrice)}</td>
                                   <td className="px-4 py-3">
-                                    <input type="number" min="0" max="100" value={inp.discountPercent}
-                                      onChange={(e) => { const value = Number(e.target.value); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, discountPercent: value } : item)); }}
+                                    <input type="text" inputMode="decimal" value={String(inp.discountPercent)}
+                                      onChange={(e) => { const raw = e.target.value.replace(/[^0-9.]/g, ""); const value = raw === "" || raw === "." ? 0 : Number(raw); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, discountPercent: value } : item)); }}
                                       className="w-20 rounded-lg border border-slate-200 px-2 py-2 text-right text-sm outline-none focus:border-blue-500" />
                                   </td>
                                   <td className="px-4 py-3">
@@ -1664,19 +1638,19 @@ export default function PurchaseOrderManagement() {
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-4">
-              <button type="button" disabled={confirmingOrder || loadingBatches} onClick={() => confirmStep === 1 ? setShowConfirmModal(false) : setConfirmStep((step) => (step - 1) as 1 | 2 | 3)}
+            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-5 py-3 sm:px-6">
+              <button type="button" disabled={confirmingOrder || loadingBatches} onClick={() => confirmStep === 1 ? setShowConfirmModal(false) : setConfirmStep(1)}
                 className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">
-                {confirmStep === 1 ? "Cancel" : "Back"}
+                {confirmStep === 1 ? "Cancel" : "Back to Order"}
               </button>
-              {confirmStep < 3 ? (
-                <button type="button" disabled={confirmingOrder || loadingBatches || (confirmStep === 2 && confirmInputs.some((item) => !item.batchId || item.approvedQuantity <= 0 || item.approvedQuantity > item.requestedQuantity || item.unitPrice <= 0))}
-                  onClick={() => setConfirmStep((step) => (step + 1) as 1 | 2 | 3)}
+              {confirmStep === 1 ? (
+                <button type="button" disabled={confirmingOrder || loadingBatches || confirmInputs.some((item) => !item.batchId || item.approvedQuantity <= 0 || item.approvedQuantity > item.requestedQuantity || item.unitPrice <= 0)}
+                  onClick={() => setConfirmStep(2)}
                   className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
-                  Continue to {confirmStep === 1 ? "Confirm Quantity & Price" : "Final Review"}
+                  Continue to Final Review
                 </button>
               ) : (
-                <button type="button" disabled={confirmingOrder || loadingBatches} onClick={submitOrderConfirmation}
+                <button type="button" disabled={confirmingOrder || loadingBatches || confirmInputs.some((item) => item.discountPercent < 0 || item.discountPercent > 100 || item.gstPercent < 0 || item.gstPercent > 100)} onClick={submitOrderConfirmation}
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
                   {confirmingOrder ? <><Loader2 size={16} className="animate-spin" /> Generating Invoice...</> : <><Check size={16} /> Confirm & Generate Invoice</>}
                 </button>
