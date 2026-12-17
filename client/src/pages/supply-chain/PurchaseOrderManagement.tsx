@@ -928,6 +928,7 @@ export default function PurchaseOrderManagement() {
   const pendingOrders = filteredOrders.filter((o) => o.status === "PENDING").length;
   const approvedOrders = filteredOrders.filter((o) => o.status === "APPROVED").length;
   const dispatchedOrders = filteredOrders.filter((o) => o.status === "DISPATCHED").length;
+  const deliveredOrders = filteredOrders.filter((o) => o.status === "DELIVERED").length;
   const completedOrders = filteredOrders.filter((o) => o.status === "DELIVERED" || o.status === "COMPLETED").length;
 
   return (
