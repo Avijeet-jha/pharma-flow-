@@ -44,7 +44,6 @@ export default function RecommendationsView() {
   const fetchRecommendations = useCallback(async () => {
     if (!token) return;
     try {
-      setLoading(true);
       const res = await fetch(`${API_BASE_URL}/recommendations?days=${daysWindow}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -140,7 +139,10 @@ export default function RecommendationsView() {
         </div>
         <div className="flex items-center gap-3">
           <button
-            onClick={fetchRecommendations}
+            onClick={() => {
+              setLoading(true);
+              fetchRecommendations();
+            }}
             disabled={loading}
             className="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 text-slate-700 rounded-xl hover:bg-slate-100 font-medium text-sm transition shadow-sm"
           >
@@ -209,7 +211,10 @@ export default function RecommendationsView() {
             {[15, 30, 60, 90].map((d) => (
               <button
                 key={d}
-                onClick={() => setDaysWindow(d)}
+                onClick={() => {
+                  setLoading(true);
+                  setDaysWindow(d);
+                }}
                 className={`px-3 py-1 rounded-lg font-bold transition ${
                   daysWindow === d
                     ? "bg-indigo-600 text-white shadow-sm"
