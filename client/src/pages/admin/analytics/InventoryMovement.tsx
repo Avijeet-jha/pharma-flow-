@@ -9,10 +9,6 @@ function InventoryMovement() {
           Overall Inventory Movement
         </h1>
 
-        <p className="text-gray-500">
-          Track inventory movement across all registered companies.
-        </p>
-
       </div>
     </MainLayout>
   );
