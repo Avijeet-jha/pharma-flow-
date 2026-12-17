@@ -67,12 +67,24 @@ export type PurchaseOrder = {
     id?: string;
     companyName: string;
     state?: string;
+    address?: string;
+    city?: string;
+    pincode?: string;
+    phone?: string;
+    email?: string;
+    gstNumber?: string;
   };
 
   buyerCompany?: {
     id?: string;
     companyName: string;
     state?: string;
+    address?: string;
+    city?: string;
+    pincode?: string;
+    phone?: string;
+    email?: string;
+    gstNumber?: string;
   };
 
   items?: PurchaseOrderItem[];
