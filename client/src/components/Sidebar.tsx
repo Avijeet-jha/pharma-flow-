@@ -22,9 +22,10 @@
 
   type SidebarProps = {
     role: string;
+    onClose: () => void;
   };
 
-  function Sidebar({ role }: SidebarProps) {
+  function Sidebar({ role, onClose }: SidebarProps) {
     const location = useLocation();
 
     /* =========================
@@ -137,7 +138,7 @@
       : "/retailer/supply-chain";
 
     return (
-      <aside className="sticky top-16 h-[calc(100vh-4rem)] w-72 shrink-0 self-start overflow-y-auto bg-slate-900 text-white">
+      <aside className="fixed left-0 top-16 z-50 h-[calc(100vh-4rem)] w-72 overflow-y-auto bg-slate-900 text-white shadow-2xl">
 
         {/* =========================
             SIDEBAR HEADER
@@ -162,7 +163,7 @@
                   DASHBOARD
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={
                   <LayoutDashboard size={20} />
                 }
@@ -232,7 +233,7 @@
                     "
                   >
 
-                    <SidebarItem
+                    <SidebarItem onNavigate={onClose}
                       text="Companies"
                       path="/admin/company-management/companies"
                       active={
@@ -241,7 +242,7 @@
                       }
                     />
 
-                    <SidebarItem
+                    <SidebarItem onNavigate={onClose}
                       text="Company Approvals"
                       path="/admin/company-management/approvals"
                       active={
@@ -250,7 +251,7 @@
                       }
                     />
 
-                    <SidebarItem
+                    <SidebarItem onNavigate={onClose}
                       text="Company Documents"
                       path="/admin/company-management/documents"
                       active={
@@ -259,7 +260,7 @@
                       }
                     />
 
-                    <SidebarItem
+                    <SidebarItem onNavigate={onClose}
                       text="Company Performance"
                       path="/admin/company-management/performance"
                       active={
@@ -268,7 +269,7 @@
                       }
                     />
 
-                    <SidebarItem
+                    <SidebarItem onNavigate={onClose}
                       text="Register Company"
                       path="/admin/company-management/register"
                       active={
@@ -286,7 +287,7 @@
                   USER MANAGEMENT
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={<Users size={20} />}
                 text="User Management"
               />
@@ -295,7 +296,7 @@
                   MARKET INTELLIGENCE
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={
                   <BarChart3 size={20} />
                 }
@@ -311,7 +312,7 @@
                   BILLING & REPORTS
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={
                   <CreditCard size={20} />
                 }
@@ -322,7 +323,7 @@
                   SYSTEM
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={<Bell size={20} />}
                 text="System"
               />
@@ -331,7 +332,7 @@
                   SETTINGS
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={
                   <Settings size={20} />
                 }
@@ -357,7 +358,7 @@
                   DASHBOARD
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={
                   <LayoutDashboard size={20} />
                 }
@@ -373,7 +374,7 @@
                   WAREHOUSE MANAGEMENT
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={
                   <Warehouse size={20} />
                 }
@@ -389,7 +390,7 @@
                   INVENTORY
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={
                   <Boxes size={20} />
                 }
@@ -405,7 +406,7 @@
                   EXPIRY MANAGEMENT
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={
                   <CalendarDays size={20} />
                 }
@@ -483,7 +484,7 @@
 
                     {/* Purchase Orders remain available to buyer roles only. */}
                     {!isPharma && (
-                      <SidebarItem
+                      <SidebarItem onNavigate={onClose}
                         icon={<ShoppingCart size={17} />}
                         text="Purchase Orders"
                         path={`${supplyChainPath}/purchase-orders`}
@@ -496,7 +497,7 @@
 
                     {/* Dispatches */}
 
-                    <SidebarItem
+                    <SidebarItem onNavigate={onClose}
                       icon={
                         <Truck size={17} />
                       }
@@ -510,7 +511,7 @@
 
                     {/* Sales */}
 
-                    <SidebarItem
+                    <SidebarItem onNavigate={onClose}
                       icon={
                         <Receipt size={17} />
                       }
@@ -524,7 +525,7 @@
 
                     {/* Returns */}
 
-                    <SidebarItem
+                    <SidebarItem onNavigate={onClose}
                       icon={
                         <RotateCcw size={17} />
                       }
@@ -545,7 +546,7 @@
                   SETTINGS
               ========================= */}
 
-              <SidebarItem
+              <SidebarItem onNavigate={onClose}
                 icon={
                   <Settings size={20} />
                 }
@@ -575,6 +576,7 @@
     text: string;
     path?: string;
     active?: boolean;
+    onNavigate?: () => void;
   };
 
   function SidebarItem({
@@ -582,6 +584,7 @@
     text,
     path,
     active = false,
+    onNavigate,
   }: SidebarItemProps) {
 
     const navigate = useNavigate();
@@ -592,6 +595,7 @@
         onClick={() => {
           if (path) {
             navigate(path);
+            onNavigate?.();
           }
         }}
         className={`
