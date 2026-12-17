@@ -1,5 +1,6 @@
 import {
   Bell,
+  Menu,
   User,
   LogOut,
   ArrowLeft,
@@ -28,6 +29,7 @@ import { useNavigate } from "react-router-dom";
 
 type NavbarProps = {
   role: string;
+  onToggleSidebar: () => void;
 };
 
 type Notification = {
@@ -322,7 +324,7 @@ function NotificationIcon({
    NAVBAR
    ========================================================= */
 
-function Navbar({ role }: NavbarProps) {
+function Navbar({ role, onToggleSidebar }: NavbarProps) {
   const navigate = useNavigate();
 
   /* =======================================================
@@ -843,9 +845,18 @@ function Navbar({ role }: NavbarProps) {
           md:px-8
         "
       >
-        {/* LOGO */}
+        {/* MENU BUTTON + LOGO */}
 
-        <div>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label="Open navigation menu"
+            className="rounded-lg p-2 text-slate-700 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <Menu size={24} />
+          </button>
+
           <h1
             className="
               text-xl
