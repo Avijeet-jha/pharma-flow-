@@ -700,11 +700,6 @@ function MedicineManagement() {
           <h1 className="text-3xl font-bold text-slate-900">
             Medicine Management
           </h1>
-
-          <p className="text-slate-500 mt-1">
-            Manage medicines, batches and medicine
-            information.
-          </p>
         </div>
 
         <button
