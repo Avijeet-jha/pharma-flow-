@@ -163,6 +163,7 @@ export default function PurchaseOrderManagement() {
   const [confirmingOrder, setConfirmingOrder] = useState(false);
   const [orderToConfirm, setOrderToConfirm] = useState<PurchaseOrder | null>(null);
   const [confirmInputs, setConfirmInputs] = useState<ConfirmItemInput[]>([]);
+  const [confirmStep, setConfirmStep] = useState<1 | 2 | 3>(1);
   const [medicineBatchesMap, setMedicineBatchesMap] = useState<Record<string, BatchOption[]>>({});
   const [loadingBatches, setLoadingBatches] = useState(false);
 
@@ -777,6 +778,7 @@ export default function PurchaseOrderManagement() {
 
   const openConfirmModal = async (order: PurchaseOrder) => {
     setOrderToConfirm(order);
+    setConfirmStep(1);
     setShowAvailabilityModal(false);
     setShowConfirmModal(true);
     setLoadingBatches(true);
@@ -924,12 +926,21 @@ export default function PurchaseOrderManagement() {
      STATISTICS
   ========================================================= */
 
+  const pharmaIncomingOrders = purchaseOrders.filter((order) => order.sellerCompanyId === companyId);
   const totalOrders = filteredOrders.length;
-  const pendingOrders = filteredOrders.filter((o) => o.status === "PENDING").length;
-  const approvedOrders = filteredOrders.filter((o) => o.status === "APPROVED").length;
-  const dispatchedOrders = filteredOrders.filter((o) => o.status === "DISPATCHED").length;
-  const deliveredOrders = filteredOrders.filter((o) => o.status === "DELIVERED").length;
-  const completedOrders = filteredOrders.filter((o) => o.status === "DELIVERED" || o.status === "COMPLETED").length;
+  const pendingOrders = (isPharma ? pharmaIncomingOrders : filteredOrders).filter((o) => o.status === "PENDING").length;
+  const approvedOrders = (isPharma ? pharmaIncomingOrders : filteredOrders).filter((o) => o.status === "APPROVED").length;
+  const dispatchedOrders = (isPharma ? pharmaIncomingOrders : filteredOrders).filter((o) => o.status === "DISPATCHED").length;
+  const deliveredOrders = (isPharma ? pharmaIncomingOrders : filteredOrders).filter((o) => o.status === "DELIVERED").length;
+  const completedOrders = (isPharma ? pharmaIncomingOrders : filteredOrders).filter((o) => o.status === "DELIVERED" || o.status === "COMPLETED").length;
+
+  const applyPharmaStatusFilter = (nextStatus: string) => {
+    setDirectionFilter("INCOMING");
+    setStatusFilter(nextStatus);
+    window.setTimeout(() => {
+      document.getElementById("purchase-orders-table")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 p-6">
@@ -990,28 +1001,30 @@ export default function PurchaseOrderManagement() {
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {isPharma ? (
             <>
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="mb-4 flex items-center justify-between"><div className="rounded-xl bg-amber-50 p-3 text-amber-600"><Clock size={20} /></div></div>
-                <p className="text-sm text-slate-500">Pending Orders</p>
-                <h2 className="mt-1 text-2xl font-bold text-slate-900">{pendingOrders}</h2>
-              </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="mb-4 flex items-center justify-between"><div className="rounded-xl bg-blue-50 p-3 text-blue-600"><CheckCircle2 size={20} /></div></div>
-                <p className="text-sm text-slate-500">Approved Orders</p>
-                <h2 className="mt-1 text-2xl font-bold text-slate-900">{approvedOrders}</h2>
-              </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="mb-4 flex items-center justify-between"><div className="rounded-xl bg-purple-50 p-3 text-purple-600"><Truck size={20} /></div></div>
-                <p className="text-sm text-slate-500">Dispatched Orders</p>
-                <h2 className="mt-1 text-2xl font-bold text-slate-900">{dispatchedOrders}</h2>
-              </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="mb-4 flex items-center justify-between"><div className="rounded-xl bg-emerald-50 p-3 text-emerald-600"><Package size={20} /></div></div>
-                <p className="text-sm text-slate-500">Completed Orders</p>
-                <h2 className="mt-1 text-2xl font-bold text-slate-900">{completedOrders}</h2>
-              </div>
-            </>
-          ) : (
+              {[
+                { status: "PENDING", label: "Pending Orders", count: pendingOrders, Icon: Clock, tone: "amber" },
+                { status: "APPROVED", label: "Approved Orders", count: approvedOrders, Icon: CheckCircle2, tone: "blue" },
+                { status: "DISPATCHED", label: "Dispatched Orders", count: dispatchedOrders, Icon: Truck, tone: "purple" },
+                { status: "DELIVERED", label: "Completed Orders", count: completedOrders, Icon: Package, tone: "emerald" },
+              ].map(({ status, label, count, Icon, tone }) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => applyPharmaStatusFilter(status)}
+                  aria-pressed={statusFilter === status}
+                  className={`rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${statusFilter === status ? "border-purple-500 ring-2 ring-purple-100" : "border-slate-200"}`}
+                >
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className={`rounded-xl p-3 ${tone === "amber" ? "bg-amber-50 text-amber-600" : tone === "blue" ? "bg-blue-50 text-blue-600" : tone === "purple" ? "bg-purple-50 text-purple-600" : "bg-emerald-50 text-emerald-600"}`}>
+                      <Icon size={20} />
+                    </div>
+                    {statusFilter === status && <span className="text-xs font-semibold text-purple-700">Selected</span>}
+                  </div>
+                  <p className="text-sm text-slate-500">{label}</p>
+                  <h2 className="mt-1 text-2xl font-bold text-slate-900">{count}</h2>
+                </button>
+              ))}
+            </>          ) : (
             <>
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div className="mb-4 flex items-center justify-between">
@@ -1087,6 +1100,12 @@ export default function PurchaseOrderManagement() {
               <option value="REJECTED">Rejected</option>
             </select>
 
+            {isPharma && (
+              <button type="button" onClick={() => applyPharmaStatusFilter("ALL")} className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${statusFilter === "ALL" ? "border-purple-300 bg-purple-50 text-purple-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
+                All Orders
+              </button>
+            )}
+
             {!isPharma && (
               <select
                 value={directionFilter}
@@ -1104,7 +1123,7 @@ export default function PurchaseOrderManagement() {
         {/* =====================================================
             ORDER TABLE
         ===================================================== */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div id="purchase-orders-table" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
             <h2 className="font-semibold text-slate-900">{isPharma ? "Incoming Order Requests" : "Purchase Order Records"}</h2>
             <span className="text-xs font-semibold text-slate-500">
@@ -1165,21 +1184,27 @@ export default function PurchaseOrderManagement() {
                         </td>
 
                         <td className="px-6 py-4">
-                          <div className="flex items-center gap-2">
-                            <div className="rounded-lg bg-blue-50 p-2 text-blue-600">
-                              <Building2 size={16} />
-                            </div>
-                            <div>
-                              <span className="text-sm font-semibold text-slate-800">
-                                {isSeller
-                                  ? order.buyerCompany?.companyName || "Wholesaler"
-                                  : order.sellerCompany?.companyName || "Pharma"}
-                              </span>
-                              <div className="text-xs text-slate-400">
-                                {isSeller ? "Buyer" : "Supplier"}
+                          {isPharma ? (
+                            <span className="text-sm font-semibold text-slate-800">
+                              {order.buyerCompany?.companyName || "Wholesaler"}
+                            </span>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <div className="rounded-lg bg-blue-50 p-2 text-blue-600">
+                                <Building2 size={16} />
+                              </div>
+                              <div>
+                                <span className="text-sm font-semibold text-slate-800">
+                                  {isSeller
+                                    ? order.buyerCompany?.companyName || "Wholesaler"
+                                    : order.sellerCompany?.companyName || "Pharma"}
+                                </span>
+                                <div className="text-xs text-slate-400">
+                                  {isSeller ? "Buyer" : "Supplier"}
+                                </div>
                               </div>
                             </div>
-                          </div>
+                          )}
                         </td>
 
                         {!isPharma && (
@@ -1444,242 +1469,215 @@ export default function PurchaseOrderManagement() {
       )}
 
       {/* =======================================================
-          MODAL 2: CONFIRM ORDER (PHARMA PRICE & BATCH CONTROL)
+          MODAL 2: PHARMA ORDER REVIEW & CONFIRMATION (3 STEPS)
       ======================================================= */}
       {showConfirmModal && orderToConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Confirm Purchase Order & Generate Invoice
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Select batch, determine approved quantity, unit selling price, discount and GST.
-                </p>
+                <h2 className="text-lg font-bold text-slate-900">Confirm Purchase Order & Generate Invoice</h2>
+                <p className="text-xs text-slate-500">Review buyer details, confirm quantities and pricing, then generate the invoice.</p>
               </div>
-              <button
-                type="button"
-                disabled={confirmingOrder}
-                onClick={() => setShowConfirmModal(false)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
-              >
+              <button type="button" disabled={confirmingOrder} onClick={() => setShowConfirmModal(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50">
                 <X size={20} />
               </button>
             </div>
 
-            <div className="max-h-[65vh] overflow-y-auto p-6 space-y-5">
-              {loadingBatches ? (
-                <div className="flex min-h-[200px] items-center justify-center">
-                  <div className="flex items-center gap-2 text-sm text-slate-500">
-                    <Loader2 size={18} className="animate-spin text-blue-600" />
-                    Loading available batches...
+            <div className="border-b border-slate-200 px-6 py-4">
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { number: 1, label: "Order Request" },
+                  { number: 2, label: "Confirm Quantity & Price" },
+                  { number: 3, label: "Review & Confirm" },
+                ].map((step) => (
+                  <div key={step.number} className={`rounded-xl border p-3 text-center ${confirmStep === step.number ? "border-blue-500 bg-blue-50 text-blue-700" : confirmStep > step.number ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
+                    <div className="text-xs font-bold">STEP {step.number}</div>
+                    <div className="mt-1 text-sm font-semibold">{step.label}</div>
                   </div>
-                </div>
-              ) : (
-                confirmInputs.map((inp, idx) => {
-                  const availableBatches = medicineBatchesMap[inp.medicineId] || [];
-
-                  return (
-                    <div
-                      key={inp.purchaseOrderItemId}
-                      className="rounded-2xl border border-slate-200 bg-slate-50/50 p-5 space-y-4"
-                    >
-                      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                        <div>
-                          <h4 className="font-bold text-slate-900">{inp.medicineName}</h4>
-                          <span className="text-xs text-slate-500">
-                            Wholesaler Requested:{" "}
-                            <strong className="text-slate-700">{inp.requestedQuantity} units</strong>
-                          </span>
-                        </div>
-                        <span className="rounded-md bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                          Item #{idx + 1}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {/* Select Batch */}
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            Assign Medicine Batch <span className="text-red-500">*</span>
-                          </label>
-                          <select
-                            value={inp.batchId}
-                            onChange={(e) => {
-                              const bId = e.target.value;
-                              const selectedBatch = availableBatches.find((b) => b.id === bId);
-                              setConfirmInputs((prev) =>
-                                prev.map((item, i) =>
-                                  i === idx
-                                    ? {
-                                      ...item,
-                                      batchId: bId,
-                                      unitPrice: selectedBatch?.mrp ? Number(selectedBatch.mrp) : item.unitPrice,
-                                    }
-                                    : item
-                                )
-                              );
-                            }}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-blue-500"
-                          >
-                            <option value="">-- Choose Batch --</option>
-                            {availableBatches.map((b) => (
-                              <option key={b.id} value={b.id}>
-                                {b.batchNumber} (Avail: {b.quantity}, Exp: {formatDate(b.expiryDate)})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        {/* Approved Quantity */}
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            Approved Quantity <span className="text-red-500">*</span>
-                          </label>
-                          <input
-                            type="number"
-                            min="1"
-                            max={inp.requestedQuantity}
-                            value={inp.approvedQuantity}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setConfirmInputs((prev) =>
-                                prev.map((item, i) =>
-                                  i === idx ? { ...item, approvedQuantity: val } : item
-                                )
-                              );
-                            }}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-blue-500"
-                          />
-                        </div>
-
-                        {/* Unit Selling Price */}
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            Unit Price (₹) <span className="text-red-500">*</span>
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="1"
-                            value={inp.unitPrice}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setConfirmInputs((prev) =>
-                                prev.map((item, i) =>
-                                  i === idx ? { ...item, unitPrice: val } : item
-                                )
-                              );
-                            }}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-blue-500"
-                          />
-                        </div>
-
-                        {/* Discount % */}
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            Discount (%)
-                          </label>
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={inp.discountPercent}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setConfirmInputs((prev) =>
-                                prev.map((item, i) =>
-                                  i === idx ? { ...item, discountPercent: val } : item
-                                )
-                              );
-                            }}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-blue-500"
-                          />
-                        </div>
-
-                        {/* GST % */}
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            GST Rate (%)
-                          </label>
-                          <select
-                            value={inp.gstPercent}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setConfirmInputs((prev) =>
-                                prev.map((item, i) =>
-                                  i === idx ? { ...item, gstPercent: val } : item
-                                )
-                              );
-                            }}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-blue-500"
-                          >
-                            <option value={0}>0% (Nil)</option>
-                            <option value={5}>5%</option>
-                            <option value={12}>12% (Standard Pharma)</option>
-                            <option value={18}>18%</option>
-                          </select>
-                        </div>
-
-                        {/* Line Total Live Preview */}
-                        <div className="flex flex-col justify-end">
-                          <span className="text-xs text-slate-500">Estimated Total:</span>
-                          <span className="text-base font-bold text-emerald-700">
-                            {formatCurrency(
-                              inp.approvedQuantity *
-                              inp.unitPrice *
-                              (1 - inp.discountPercent / 100) *
-                              (1 + inp.gstPercent / 100)
-                            )}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-
-              {/* Automatic Workflow Notice */}
-              <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs text-blue-900 flex gap-3">
-                <AlertCircle size={20} className="shrink-0 text-blue-600 mt-0.5" />
-                <p>
-                  Confirming this order executes a single atomic transaction that: updates status to{" "}
-                  <strong>APPROVED</strong>, generates an official <strong>GST Invoice</strong>, calculates
-                  CGST/SGST or IGST based on states, increments Customer Balance, and sends an instant
-                  notification to the buyer.
-                </p>
+                ))}
               </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-4">
-              <button
-                type="button"
-                disabled={confirmingOrder}
-                onClick={() => setShowConfirmModal(false)}
-                className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-              >
-                Cancel
-              </button>
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6">
+              {loadingBatches ? (
+                <div className="flex min-h-[220px] items-center justify-center">
+                  <div className="flex items-center gap-2 text-sm text-slate-500">
+                    <Loader2 size={18} className="animate-spin text-blue-600" />
+                    Loading available medicine batches...
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <h3 className="mb-3 text-sm font-bold text-slate-900">Buyer Details & Order Information</h3>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs text-slate-500">Buyer / Customer</p>
+                        <p className="text-sm font-semibold text-slate-900">{orderToConfirm.buyerCompany?.companyName || "Wholesaler"}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500">Order Number</p>
+                        <p className="text-sm font-semibold text-slate-900">{orderToConfirm.orderNumber || orderToConfirm.id}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500">Address</p>
+                        <p className="text-sm font-medium text-slate-800">
+                          {[orderToConfirm.buyerCompany?.address, orderToConfirm.buyerCompany?.city, orderToConfirm.buyerCompany?.state, orderToConfirm.buyerCompany?.pincode].filter(Boolean).join(", ") || "Address not available"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500">Request Date</p>
+                        <p className="text-sm font-medium text-slate-800">{formatDate(orderToConfirm.createdAt)}</p>
+                      </div>
+                      {orderToConfirm.buyerCompany?.phone && (
+                        <div><p className="text-xs text-slate-500">Phone</p><p className="text-sm font-medium text-slate-800">{orderToConfirm.buyerCompany.phone}</p></div>
+                      )}
+                      {orderToConfirm.buyerCompany?.email && (
+                        <div><p className="text-xs text-slate-500">Email</p><p className="text-sm font-medium text-slate-800">{orderToConfirm.buyerCompany.email}</p></div>
+                      )}
+                      {orderToConfirm.notes && (
+                        <div className="sm:col-span-2"><p className="text-xs text-slate-500">Buyer Order Request / Notes</p><p className="whitespace-pre-wrap text-sm text-slate-800">{orderToConfirm.notes}</p></div>
+                      )}
+                    </div>
+                  </section>
 
-              <button
-                type="button"
-                disabled={confirmingOrder || loadingBatches}
-                onClick={submitOrderConfirmation}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50 shadow-sm"
-              >
-                {confirmingOrder ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    Generating Invoice & Approving...
-                  </>
-                ) : (
-                  <>
-                    <Check size={16} />
-                    Confirm & Generate Invoice
-                  </>
-                )}
+                  {confirmStep === 1 && (
+                    <section>
+                      <h3 className="mb-3 text-sm font-bold text-slate-900">Part 1 — Requested Medicines</h3>
+                      <div className="overflow-x-auto rounded-xl border border-slate-200">
+                        <table className="w-full min-w-[520px] text-left text-sm">
+                          <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+                            <tr><th className="px-4 py-3">Sr. No.</th><th className="px-4 py-3">Medicine Name</th><th className="px-4 py-3 text-right">Quantity</th></tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {(orderToConfirm.items || []).map((item, idx) => (
+                              <tr key={item.id}>
+                                <td className="px-4 py-3 text-slate-500">{idx + 1}</td>
+                                <td className="px-4 py-3 font-semibold text-slate-800">{item.medicine?.medicineName || "Medicine"}</td>
+                                <td className="px-4 py-3 text-right font-semibold text-slate-800">{item.requestedQuantity}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  )}
+
+                  {confirmStep === 2 && (
+                    <section>
+                      <h3 className="mb-3 text-sm font-bold text-slate-900">Part 2 — Confirm Quantity & Unit Price</h3>
+                      <div className="overflow-x-auto rounded-xl border border-slate-200">
+                        <table className="w-full min-w-[950px] text-left text-sm">
+                          <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+                            <tr>
+                              <th className="px-4 py-3">Sr. No.</th><th className="px-4 py-3">Medicine Name</th>
+                              <th className="px-4 py-3 text-right">Requested Qty</th><th className="px-4 py-3 text-right">Confirmed Qty</th>
+                              <th className="px-4 py-3">Price per Unit</th><th className="px-4 py-3">Batch</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {confirmInputs.map((inp, idx) => {
+                              const availableBatches = medicineBatchesMap[inp.medicineId] || [];
+                              return (
+                                <tr key={inp.purchaseOrderItemId}>
+                                  <td className="px-4 py-3 text-slate-500">{idx + 1}</td>
+                                  <td className="px-4 py-3 font-semibold text-slate-800">{inp.medicineName}</td>
+                                  <td className="px-4 py-3 text-right text-slate-600">{inp.requestedQuantity}</td>
+                                  <td className="px-4 py-3">
+                                    <input type="number" min="1" max={inp.requestedQuantity} value={inp.approvedQuantity}
+                                      onChange={(e) => { const value = Number(e.target.value); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, approvedQuantity: value } : item)); }}
+                                      className="w-28 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm outline-none focus:border-blue-500" />
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <input type="number" min="0.01" step="0.01" value={inp.unitPrice}
+                                      onChange={(e) => { const value = Number(e.target.value); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, unitPrice: value } : item)); }}
+                                      className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-right text-sm outline-none focus:border-blue-500" />
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <select value={inp.batchId}
+                                      onChange={(e) => { const batchId = e.target.value; const batch = availableBatches.find((entry) => entry.id === batchId); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, batchId, unitPrice: batch?.mrp ? Number(batch.mrp) : item.unitPrice } : item)); }}
+                                      className="w-56 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500">
+                                      <option value="">Select batch</option>
+                                      {availableBatches.map((batch) => <option key={batch.id} value={batch.id}>{batch.batchNumber} (Available: {batch.quantity}, Exp: {formatDate(batch.expiryDate)})</option>)}
+                                    </select>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  )}
+
+                  {confirmStep === 3 && (
+                    <section className="space-y-4">
+                      <h3 className="text-sm font-bold text-slate-900">Part 3 — Review Order, Discount & GST</h3>
+                      <div className="overflow-x-auto rounded-xl border border-slate-200">
+                        <table className="w-full min-w-[900px] text-left text-sm">
+                          <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+                            <tr><th className="px-4 py-3">Sr. No.</th><th className="px-4 py-3">Medicine Name</th><th className="px-4 py-3 text-right">Confirmed Qty</th><th className="px-4 py-3 text-right">Unit Price</th><th className="px-4 py-3">Discount %</th><th className="px-4 py-3">GST %</th><th className="px-4 py-3 text-right">Line Total</th></tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {confirmInputs.map((inp, idx) => {
+                              const base = inp.approvedQuantity * inp.unitPrice;
+                              const discounted = base * (1 - inp.discountPercent / 100);
+                              const lineTotal = discounted * (1 + inp.gstPercent / 100);
+                              return (
+                                <tr key={inp.purchaseOrderItemId}>
+                                  <td className="px-4 py-3 text-slate-500">{idx + 1}</td>
+                                  <td className="px-4 py-3 font-semibold text-slate-800">{inp.medicineName}</td>
+                                  <td className="px-4 py-3 text-right">{inp.approvedQuantity}</td>
+                                  <td className="px-4 py-3 text-right">{formatCurrency(inp.unitPrice)}</td>
+                                  <td className="px-4 py-3">
+                                    <input type="number" min="0" max="100" value={inp.discountPercent}
+                                      onChange={(e) => { const value = Number(e.target.value); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, discountPercent: value } : item)); }}
+                                      className="w-20 rounded-lg border border-slate-200 px-2 py-2 text-right text-sm outline-none focus:border-blue-500" />
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <select value={inp.gstPercent}
+                                      onChange={(e) => { const value = Number(e.target.value); setConfirmInputs((prev) => prev.map((item, i) => i === idx ? { ...item, gstPercent: value } : item)); }}
+                                      className="w-24 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm outline-none focus:border-blue-500">
+                                      <option value={0}>0%</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option>
+                                    </select>
+                                  </td>
+                                  <td className="px-4 py-3 text-right font-bold text-slate-900">{formatCurrency(lineTotal)}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="ml-auto max-w-sm space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                        <div className="flex justify-between"><span className="text-slate-500">Subtotal</span><strong>{formatCurrency(confirmInputs.reduce((sum, item) => sum + item.approvedQuantity * item.unitPrice, 0))}</strong></div>
+                        <div className="flex justify-between"><span className="text-slate-500">Discount</span><strong>{formatCurrency(confirmInputs.reduce((sum, item) => sum + item.approvedQuantity * item.unitPrice * item.discountPercent / 100, 0))}</strong></div>
+                        <div className="flex justify-between"><span className="text-slate-500">GST</span><strong>{formatCurrency(confirmInputs.reduce((sum, item) => { const net = item.approvedQuantity * item.unitPrice * (1 - item.discountPercent / 100); return sum + net * item.gstPercent / 100; }, 0))}</strong></div>
+                        <div className="flex justify-between border-t border-slate-200 pt-2 text-base"><span className="font-bold text-slate-700">Grand Total</span><strong className="text-emerald-700">{formatCurrency(confirmInputs.reduce((sum, item) => sum + item.approvedQuantity * item.unitPrice * (1 - item.discountPercent / 100) * (1 + item.gstPercent / 100), 0))}</strong></div>
+                      </div>
+                    </section>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-4">
+              <button type="button" disabled={confirmingOrder || loadingBatches} onClick={() => confirmStep === 1 ? setShowConfirmModal(false) : setConfirmStep((step) => (step - 1) as 1 | 2 | 3)}
+                className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">
+                {confirmStep === 1 ? "Cancel" : "Back"}
               </button>
+              {confirmStep < 3 ? (
+                <button type="button" disabled={confirmingOrder || loadingBatches || (confirmStep === 2 && confirmInputs.some((item) => !item.batchId || item.approvedQuantity <= 0 || item.approvedQuantity > item.requestedQuantity || item.unitPrice <= 0))}
+                  onClick={() => setConfirmStep((step) => (step + 1) as 1 | 2 | 3)}
+                  className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
+                  Continue to {confirmStep === 1 ? "Confirm Quantity & Price" : "Final Review"}
+                </button>
+              ) : (
+                <button type="button" disabled={confirmingOrder || loadingBatches} onClick={submitOrderConfirmation}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+                  {confirmingOrder ? <><Loader2 size={16} className="animate-spin" /> Generating Invoice...</> : <><Check size={16} /> Confirm & Generate Invoice</>}
+                </button>
+              )}
             </div>
           </div>
         </div>
