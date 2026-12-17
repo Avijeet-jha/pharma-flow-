@@ -517,10 +517,6 @@ function InventoryManagement() {
           <h1 className="text-3xl font-bold text-slate-900">
             Inventory Management
           </h1>
-
-          <p className="text-slate-500 mt-1">
-            Monitor and manage medicine stock across your warehouses.
-          </p>
         </div>
 
         <button
