@@ -909,7 +909,7 @@ export default function PurchaseOrderManagement() {
         order.sellerCompany?.companyName?.toLowerCase().includes(search) ||
         order.buyerCompany?.companyName?.toLowerCase().includes(search);
 
-      const matchesStatus = statusFilter === "ALL" || order.status === statusFilter;
+      const matchesStatus = statusFilter === "ALL" || (statusFilter === "COMPLETED" ? order.status === "DELIVERED" || order.status === "COMPLETED" : order.status === statusFilter);
 
       let matchesDirection = true;
       if (directionFilter === "OUTGOING") {
@@ -1005,7 +1005,7 @@ export default function PurchaseOrderManagement() {
                 { status: "PENDING", label: "Pending Orders", count: pendingOrders, Icon: Clock, tone: "amber" },
                 { status: "APPROVED", label: "Approved Orders", count: approvedOrders, Icon: CheckCircle2, tone: "blue" },
                 { status: "DISPATCHED", label: "Dispatched Orders", count: dispatchedOrders, Icon: Truck, tone: "purple" },
-                { status: "DELIVERED", label: "Completed Orders", count: completedOrders, Icon: Package, tone: "emerald" },
+                { status: "COMPLETED", label: "Completed Orders", count: completedOrders, Icon: Package, tone: "emerald" },
               ].map(({ status, label, count, Icon, tone }) => (
                 <button
                   key={status}
@@ -1573,7 +1573,7 @@ export default function PurchaseOrderManagement() {
                             <tr>
                               <th className="px-4 py-3">Sr. No.</th><th className="px-4 py-3">Medicine Name</th>
                               <th className="px-4 py-3 text-right">Requested Qty</th><th className="px-4 py-3 text-right">Confirmed Qty</th>
-                              <th className="px-4 py-3">Price per Unit</th><th className="px-4 py-3">Batch</th>
+                              <th className="px-4 py-3">Price per Unit</th><th className="px-4 py-3">Batch</th><th className="px-4 py-3 text-right">Total</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
@@ -1601,6 +1601,9 @@ export default function PurchaseOrderManagement() {
                                       <option value="">Select batch</option>
                                       {availableBatches.map((batch) => <option key={batch.id} value={batch.id}>{batch.batchNumber} (Available: {batch.quantity}, Exp: {formatDate(batch.expiryDate)})</option>)}
                                     </select>
+                                  </td>
+                                  <td className="px-4 py-3 text-right font-bold text-slate-900">
+                                    {formatCurrency(inp.approvedQuantity * inp.unitPrice)}
                                   </td>
                                 </tr>
                               );
