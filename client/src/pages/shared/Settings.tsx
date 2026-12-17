@@ -883,16 +883,6 @@ function Settings() {
           >
             Settings
           </h1>
-
-          <p
-            className="
-              text-gray-500
-              mt-1
-            "
-          >
-            Manage your account, security,
-            notifications and preferences.
-          </p>
         </div>
 
         {/* SETTINGS CARDS */}
