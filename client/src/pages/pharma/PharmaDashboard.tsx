@@ -117,9 +117,6 @@ export default function PharmaDashboard() {
               <Building2 className="w-8 h-8 text-blue-600" />
               Pharma Operations Center
             </h1>
-            <p className="text-slate-500 mt-1 text-sm">
-              Live manufacturing inventory, wholesale purchase order fulfillment, and tax invoicing.
-            </p>
           </div>
           <div className="flex items-center gap-3">
             <button
