@@ -9,10 +9,6 @@ function DemandTrends() {
           Demand Trends
         </h1>
 
-        <p className="text-gray-500">
-          AI based demand prediction across the PharmaFlow platform.
-        </p>
-
       </div>
     </MainLayout>
   );
