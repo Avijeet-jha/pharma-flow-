@@ -7,7 +7,7 @@ import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import {
   Search, Plus, X, ChevronLeft, ChevronRight, Package, Clock, CheckCircle2,
-  Truck, FileText, Building2, AlertCircle, Loader2, Check, Send, ShieldCheck,
+  Truck, FileText, Building2, AlertCircle, Loader2, Check, Send, ShieldCheck, Eye,
   AlertTriangle, Receipt,
 } from "lucide-react";
 import {
