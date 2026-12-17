@@ -40,7 +40,6 @@ const dateText = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 const medicineName = (item: ReturnItem) =>
   [item.batch?.medicine?.medicineName || "Medicine", item.batch?.medicine?.strength].filter(Boolean).join(" ");
-const qty = (value: unknown) => Number(value || 0);
 
 function ReturnManagement() {
   const [returns, setReturns] = useState<ReturnRequest[]>([]);
@@ -81,12 +80,12 @@ function ReturnManagement() {
   const isSeller = (record: ReturnRequest) => record.sellerCompanyId === companyId;
 
   const loadData = useCallback(async (quiet = false) => {
-    if (quiet) setRefreshing(true); else setLoading(true);
-    setError("");
+    if (quiet) setRefreshing(true);
     try {
       const [returnRows, dispatchRows, warehouseRows] = await Promise.all([
         getReturns(), getReturnDispatches(), getReturnWarehouses()
       ]);
+      setError("");
       setReturns(returnRows);
       setDispatches(dispatchRows);
       setWarehouses(warehouseRows);
@@ -103,7 +102,10 @@ function ReturnManagement() {
     }
   }, []);
 
-  useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => {
+    // Start the async loader after the effect has completed its synchronous phase.
+    void Promise.resolve().then(() => loadData());
+  }, [loadData]);
 
   const eligibleDispatches = useMemo(
     () => dispatches.filter(d =>
@@ -111,7 +113,7 @@ function ReturnManagement() {
       d.purchaseOrder?.buyerCompanyId === companyId &&
       d.destinationWarehouseId
     ),
-    [dispatches]
+    [dispatches, companyId]
   );
   const selectedDispatch = eligibleDispatches.find(d => d.id === selectedDispatchId);
 
@@ -120,8 +122,8 @@ function ReturnManagement() {
     return returns.filter(record => {
       const tabMatch =
         tab === "ALL" ||
-        (tab === "MINE" && isBuyer(record)) ||
-        (tab === "INCOMING" && isSeller(record));
+        (tab === "MINE" && record.buyerCompanyId === companyId) ||
+        (tab === "INCOMING" && record.sellerCompanyId === companyId);
       const searchMatch = !term || [
         record.returnNumber, record.buyerCompany?.companyName,
         record.sellerCompany?.companyName, record.status
@@ -132,8 +134,8 @@ function ReturnManagement() {
 
   const stats = useMemo(() => ({
     total: returns.length,
-    pending: returns.filter(r => r.status === "REQUESTED" && isSeller(r)).length,
-    transit: returns.filter(r => r.status === "IN_TRANSIT" && isSeller(r)).length,
+    pending: returns.filter(r => r.status === "REQUESTED" && r.sellerCompanyId === companyId).length,
+    transit: returns.filter(r => r.status === "IN_TRANSIT" && r.sellerCompanyId === companyId).length,
     completed: returns.filter(r => r.status === "COMPLETED").length,
   }), [returns, companyId]);
 
