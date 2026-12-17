@@ -481,19 +481,18 @@
                     "
                   >
 
-                    {/* Purchase Orders */}
-
-                    <SidebarItem
-                      icon={
-                        <ShoppingCart size={17} />
-                      }
-                      text="Purchase Orders"
-                      path={`${supplyChainPath}/purchase-orders`}
-                      active={
-                        location.pathname ===
-                        `${supplyChainPath}/purchase-orders`
-                      }
-                    />
+                    {/* Purchase Orders remain available to buyer roles only. */}
+                    {!isPharma && (
+                      <SidebarItem
+                        icon={<ShoppingCart size={17} />}
+                        text="Purchase Orders"
+                        path={`${supplyChainPath}/purchase-orders`}
+                        active={
+                          location.pathname ===
+                          `${supplyChainPath}/purchase-orders`
+                        }
+                      />
+                    )}
 
                     {/* Dispatches */}
 
@@ -515,7 +514,7 @@
                       icon={
                         <Receipt size={17} />
                       }
-                      text="Sales"
+                      text={isPharma ? "Order Review" : "Sales"}
                       path={`${supplyChainPath}/sales`}
                       active={
                         location.pathname ===

@@ -927,7 +927,9 @@ export default function PurchaseOrderManagement() {
   const totalOrders = filteredOrders.length;
   const pendingOrders = filteredOrders.filter((o) => o.status === "PENDING").length;
   const approvedOrders = filteredOrders.filter((o) => o.status === "APPROVED").length;
+  const dispatchedOrders = filteredOrders.filter((o) => o.status === "DISPATCHED").length;
   const deliveredOrders = filteredOrders.filter((o) => o.status === "DELIVERED").length;
+  const completedOrders = filteredOrders.filter((o) => o.status === "DELIVERED" || o.status === "COMPLETED").length;
 
   return (
     <div className="min-h-screen bg-slate-50 p-6">
@@ -955,7 +957,7 @@ export default function PurchaseOrderManagement() {
         <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-bold text-slate-900">Purchase Orders</h1>
+              <h1 className="text-2xl font-bold text-slate-900">{isPharma ? "Incoming Order Requests" : "Purchase Orders"}</h1>
               <span
                 className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider ${isPharma ? "bg-purple-100 text-purple-700" : "bg-blue-100 text-blue-700"
                   }`}
@@ -965,12 +967,12 @@ export default function PurchaseOrderManagement() {
             </div>
             <p className="mt-1 text-sm text-slate-500">
               {isPharma
-                ? "Review incoming purchase orders, verify 1/3 availability, approve batches & pricing."
+                ? "Review buyer requests, confirm quantities and pricing, and send the order confirmation with invoice."
                 : "Manage wholesale purchase orders and request medicines from pharmaceutical manufacturers."}
             </p>
           </div>
 
-          {userRole !== "SUPER_ADMIN" && (
+          {!isPharma && userRole !== "SUPER_ADMIN" && (
             <button
               type="button"
               onClick={openCreatePurchaseOrder}
@@ -986,15 +988,38 @@ export default function PurchaseOrderManagement() {
             STAT CARDS
         ===================================================== */}
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
-                <FileText size={20} />
+          {isPharma ? (
+            <>
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="mb-4 flex items-center justify-between"><div className="rounded-xl bg-amber-50 p-3 text-amber-600"><Clock size={20} /></div></div>
+                <p className="text-sm text-slate-500">Pending Orders</p>
+                <h2 className="mt-1 text-2xl font-bold text-slate-900">{pendingOrders}</h2>
               </div>
-            </div>
-            <p className="text-sm text-slate-500">Total Orders</p>
-            <h2 className="mt-1 text-2xl font-bold text-slate-900">{totalOrders}</h2>
-          </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="mb-4 flex items-center justify-between"><div className="rounded-xl bg-blue-50 p-3 text-blue-600"><CheckCircle2 size={20} /></div></div>
+                <p className="text-sm text-slate-500">Approved Orders</p>
+                <h2 className="mt-1 text-2xl font-bold text-slate-900">{approvedOrders}</h2>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="mb-4 flex items-center justify-between"><div className="rounded-xl bg-purple-50 p-3 text-purple-600"><Truck size={20} /></div></div>
+                <p className="text-sm text-slate-500">Dispatched Orders</p>
+                <h2 className="mt-1 text-2xl font-bold text-slate-900">{dispatchedOrders}</h2>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="mb-4 flex items-center justify-between"><div className="rounded-xl bg-emerald-50 p-3 text-emerald-600"><Package size={20} /></div></div>
+                <p className="text-sm text-slate-500">Completed Orders</p>
+                <h2 className="mt-1 text-2xl font-bold text-slate-900">{completedOrders}</h2>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="rounded-xl bg-blue-50 p-3 text-blue-600"><FileText size={20} /></div>
+                </div>
+                <p className="text-sm text-slate-500">Total Orders</p>
+                <h2 className="mt-1 text-2xl font-bold text-slate-900">{totalOrders}</h2>
+              </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-4 flex items-center justify-between">
@@ -1024,7 +1049,9 @@ export default function PurchaseOrderManagement() {
             </div>
             <p className="text-sm text-slate-500">Delivered</p>
             <h2 className="mt-1 text-2xl font-bold text-slate-900">{deliveredOrders}</h2>
-          </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* =====================================================
@@ -1060,15 +1087,17 @@ export default function PurchaseOrderManagement() {
               <option value="REJECTED">Rejected</option>
             </select>
 
-            <select
-              value={directionFilter}
-              onChange={(e) => setDirectionFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-blue-500"
-            >
-              <option value="ALL">All Directions</option>
-              <option value="INCOMING">Incoming Orders (To Me)</option>
-              <option value="OUTGOING">Outgoing Orders (Placed by Me)</option>
-            </select>
+            {!isPharma && (
+              <select
+                value={directionFilter}
+                onChange={(e) => setDirectionFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-blue-500"
+              >
+                <option value="ALL">All Directions</option>
+                <option value="INCOMING">Incoming Orders (To Me)</option>
+                <option value="OUTGOING">Outgoing Orders (Placed by Me)</option>
+              </select>
+            )}
           </div>
         </div>
 
@@ -1077,7 +1106,7 @@ export default function PurchaseOrderManagement() {
         ===================================================== */}
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-            <h2 className="font-semibold text-slate-900">Purchase Order Records</h2>
+            <h2 className="font-semibold text-slate-900">{isPharma ? "Incoming Order Requests" : "Purchase Order Records"}</h2>
             <span className="text-xs font-semibold text-slate-500">
               Showing {filteredOrders.length} orders
             </span>
@@ -1087,7 +1116,7 @@ export default function PurchaseOrderManagement() {
             <div className="flex min-h-[300px] items-center justify-center">
               <div className="flex items-center gap-2 text-sm text-slate-500">
                 <Loader2 size={18} className="animate-spin text-blue-600" />
-                Loading purchase orders...
+                {isPharma ? "Loading incoming order requests..." : "Loading purchase orders..."}
               </div>
             </div>
           ) : filteredOrders.length === 0 ? (
@@ -1095,10 +1124,10 @@ export default function PurchaseOrderManagement() {
               <div className="mb-4 rounded-full bg-slate-100 p-4 text-slate-400">
                 <Package size={28} />
               </div>
-              <h3 className="font-semibold text-slate-800">No purchase orders found</h3>
+              <h3 className="font-semibold text-slate-800">{isPharma ? "No incoming order requests" : "No purchase orders found"}</h3>
               <p className="mt-1 text-sm text-slate-500">
                 {isPharma
-                  ? "Incoming purchase orders from wholesalers will appear here."
+                  ? "Buyer order requests will appear here when submitted."
                   : "Create a purchase request to order from Pharma suppliers."}
               </p>
             </div>
@@ -1107,12 +1136,13 @@ export default function PurchaseOrderManagement() {
               <table className="w-full min-w-[950px]">
                 <thead className="bg-slate-50">
                   <tr className="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <th className="px-6 py-4">Order #</th>
-                    <th className="px-6 py-4">Counterparty</th>
-                    <th className="px-6 py-4">Items / Qty</th>
-                    <th className="px-6 py-4">Amount</th>
-                    <th className="px-6 py-4">Status</th>
-                    <th className="px-6 py-4 text-right">Workflow Actions</th>
+                    <th className="px-6 py-4">{isPharma ? "Order ID" : "Order #"}</th>
+                    <th className="px-6 py-4">{isPharma ? "Buyer / Customer" : "Counterparty"}</th>
+                    {!isPharma && <th className="px-6 py-4">Items / Qty</th>}
+                    {!isPharma && <th className="px-6 py-4">Amount</th>}
+                    <th className="px-6 py-4">{isPharma ? "Request Date" : "Status"}</th>
+                    {isPharma && <th className="px-6 py-4">Status</th>}
+                    <th className="px-6 py-4 text-right">Action</th>
                   </tr>
                 </thead>
 
@@ -1131,9 +1161,7 @@ export default function PurchaseOrderManagement() {
                           <div className="font-bold text-slate-800">
                             {order.orderNumber || `#${order.id.slice(0, 8)}`}
                           </div>
-                          <div className="mt-0.5 text-xs text-slate-400">
-                            {formatDate(order.createdAt)}
-                          </div>
+                          {!isPharma && <div className="mt-0.5 text-xs text-slate-400">{formatDate(order.createdAt)}</div>}
                         </td>
 
                         <td className="px-6 py-4">
@@ -1154,34 +1182,22 @@ export default function PurchaseOrderManagement() {
                           </div>
                         </td>
 
-                        <td className="px-6 py-4">
-                          <div className="text-sm font-medium text-slate-800">
-                            {order.items?.length || 0} medicine item(s)
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            Req Qty:{" "}
-                            {order.items?.reduce((acc, it) => acc + (it.requestedQuantity || 0), 0) || 0}
-                          </div>
-                        </td>
+                        {!isPharma && (
+                          <>
+                            <td className="px-6 py-4">
+                              <div className="text-sm font-medium text-slate-800">{order.items?.length || 0} medicine item(s)</div>
+                              <div className="text-xs text-slate-500">Req Qty: {order.items?.reduce((acc, it) => acc + (it.requestedQuantity || 0), 0) || 0}</div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="text-sm font-bold text-slate-900">{formatCurrency(order.totalAmount)}</div>
+                              {order.invoice && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600"><Receipt size={12} />Inv: {order.invoice.invoiceNumber}</span>}
+                            </td>
+                          </>
+                        )}
 
+                        {isPharma && <td className="px-6 py-4 text-sm text-slate-600">{formatDate(order.createdAt)}</td>}
                         <td className="px-6 py-4">
-                          <div className="text-sm font-bold text-slate-900">
-                            {formatCurrency(order.totalAmount)}
-                          </div>
-                          {order.invoice && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
-                              <Receipt size={12} />
-                              Inv: {order.invoice.invoiceNumber}
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="px-6 py-4">
-                          <span
-                            className={`inline-flex rounded-full border px-3 py-1 text-xs font-bold ${getStatusClass(
-                              order.status
-                            )}`}
-                          >
+                          <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-bold ${getStatusClass(order.status)}`}>
                             {order.status || "UNKNOWN"}
                           </span>
                         </td>
@@ -1190,25 +1206,35 @@ export default function PurchaseOrderManagement() {
                           <div className="flex items-center justify-end gap-2">
                             {/* Pharma review actions on PENDING */}
                             {isSeller && isPending && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCheckAvailability(order.id)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100 transition"
-                                >
-                                  <ShieldCheck size={14} />
-                                  Check 1/3 Stock
-                                </button>
-
+                              isPharma ? (
                                 <button
                                   type="button"
                                   onClick={() => openConfirmModal(order)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition"
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition"
                                 >
-                                  <Check size={14} />
-                                  Confirm Order
+                                  <Eye size={14} />
+                                  View
                                 </button>
-                              </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCheckAvailability(order.id)}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100 transition"
+                                  >
+                                    <ShieldCheck size={14} />
+                                    Check 1/3 Stock
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openConfirmModal(order)}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition"
+                                  >
+                                    <Check size={14} />
+                                    Confirm Order
+                                  </button>
+                                </>
+                              )
                             )}
 
                             {/* Pharma payment reminder on APPROVED/DELIVERED */}
@@ -1251,14 +1277,16 @@ export default function PurchaseOrderManagement() {
                               </button>
                             )}
 
-                            {/* General View Details Button */}
-                            <button
-                              type="button"
-                              onClick={() => setSelectedOrder(order)}
-                              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-                            >
-                              Details
-                            </button>
+                            {/* Existing details view remains available for buyers and non-pending requests. */}
+                            {(!isPharma || !isPending) && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedOrder(order)}
+                                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                              >
+                                {isPharma ? "View" : "Details"}
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
