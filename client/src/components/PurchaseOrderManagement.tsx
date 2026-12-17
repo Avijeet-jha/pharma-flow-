@@ -976,11 +976,7 @@ export default function PurchaseOrderManagement() {
                 {isPharma ? "Pharma Supplier Center" : "Wholesale Buyer Center"}
               </span>
             </div>
-            <p className="mt-1 text-sm text-slate-500">
-              {isPharma
-                ? "Review buyer requests, confirm quantities and pricing, and send the order confirmation with invoice."
-                : "Manage wholesale purchase orders and request medicines from pharmaceutical manufacturers."}
-            </p>
+            
           </div>
 
           {!isPharma && userRole !== "SUPER_ADMIN" && (
@@ -1144,11 +1140,7 @@ export default function PurchaseOrderManagement() {
                 <Package size={28} />
               </div>
               <h3 className="font-semibold text-slate-800">{isPharma ? "No incoming order requests" : "No purchase orders found"}</h3>
-              <p className="mt-1 text-sm text-slate-500">
-                {isPharma
-                  ? "Buyer order requests will appear here when submitted."
-                  : "Create a purchase request to order from Pharma suppliers."}
-              </p>
+              
             </div>
           ) : (
             <div className="overflow-x-auto">

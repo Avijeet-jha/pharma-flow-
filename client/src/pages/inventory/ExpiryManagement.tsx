@@ -148,9 +148,6 @@ export default function ExpiryManagement() {
             <ShieldAlert className="w-8 h-8 text-amber-600" />
             Expiry Tracking & Early Alerts
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">
-            Proactively manage shelf-life risk, prevent expired dispensing, and protect operating capital.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <button

@@ -231,6 +231,7 @@ function CompanyDetails() {
                 <h1 className="text-3xl font-bold text-gray-800">
                   {company.companyName}
                 </h1>
+
               </div>
 
             </div>

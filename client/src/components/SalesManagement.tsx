@@ -415,9 +415,7 @@ export default function SalesManagement() {
               </span>
             </div>
 
-            <p className="mt-1 text-sm text-slate-500">
-              Monitor your sales performance, outgoing orders and completed transactions.
-            </p>
+            
           </div>
 
           <button

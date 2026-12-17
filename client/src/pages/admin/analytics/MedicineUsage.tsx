@@ -9,10 +9,6 @@ function MedicineUsage() {
           Most Used Medicines
         </h1>
 
-        <p className="text-gray-500">
-          This page will display all medicines ranked by their usage across the platform.
-        </p>
-
       </div>
     </MainLayout>
   );
