@@ -46,8 +46,20 @@ function ReturnManagement() {
   const [returns, setReturns] = useState<ReturnRequest[]>([]);
   const [dispatches, setDispatches] = useState<ReturnDispatch[]>([]);
   const [warehouses, setWarehouses] = useState<ReturnWarehouse[]>([]);
-  const [role, setRole] = useState((localStorage.getItem("role") || sessionStorage.getItem("role") || "").toUpperCase());
-  const [companyId, setCompanyId] = useState(localStorage.getItem("companyId") || sessionStorage.getItem("companyId") || "");
+  const [role, setRole] = useState(() => {
+    try {
+      const user = JSON.parse(localStorage.getItem("user") || "null") ||
+        JSON.parse(sessionStorage.getItem("user") || "null");
+      return String(user?.role || "").toUpperCase();
+    } catch { return ""; }
+  });
+  const [companyId, setCompanyId] = useState(() => {
+    try {
+      const user = JSON.parse(localStorage.getItem("user") || "null") ||
+        JSON.parse(sessionStorage.getItem("user") || "null");
+      return user?.companyId || "";
+    } catch { return ""; }
+  });
   const [tab, setTab] = useState<TabKey>("ALL");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -85,16 +97,12 @@ function ReturnManagement() {
       setReturns(returnRows);
       setDispatches(dispatchRows);
       setWarehouses(warehouseRows);
-      const token = localStorage.getItem("token") || sessionStorage.getItem("token") || "";
-      if (token) {
-        try {
-          const payload = JSON.parse(atob(token.split(".")[1]));
-          const id = payload.companyId || payload.company?.id || "";
-          const userRole = payload.role || "";
-          if (id) { setCompanyId(id); localStorage.setItem("companyId", id); }
-          if (userRole) setRole(String(userRole).toUpperCase());
-        } catch { /* token payload may use a different format; API remains authoritative */ }
-      }
+      try {
+        const user = JSON.parse(localStorage.getItem("user") || "null") ||
+          JSON.parse(sessionStorage.getItem("user") || "null");
+        if (user?.companyId) setCompanyId(user.companyId);
+        if (user?.role) setRole(String(user.role).toUpperCase());
+      } catch { /* API response remains authoritative for access control */ }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load return data");
     } finally {
@@ -106,7 +114,11 @@ function ReturnManagement() {
   useEffect(() => { void loadData(); }, [loadData]);
 
   const eligibleDispatches = useMemo(
-    () => dispatches.filter(d => d.status === "DELIVERED" && d.purchaseOrder?.buyerCompanyId && d.destinationWarehouseId),
+    () => dispatches.filter(d =>
+      d.status === "DELIVERED" &&
+      d.purchaseOrder?.buyerCompanyId === companyId &&
+      d.destinationWarehouseId
+    ),
     [dispatches]
   );
   const selectedDispatch = eligibleDispatches.find(d => d.id === selectedDispatchId);
