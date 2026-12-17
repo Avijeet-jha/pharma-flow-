@@ -31,6 +31,7 @@ type NavbarProps = {
   role: string;
   onToggleSidebar: () => void;
 };
+type RegisteredUser = { name?: string; email?: string };
 
 type Notification = {
   id: string;
@@ -334,6 +335,10 @@ function Navbar({ role, onToggleSidebar }: NavbarProps) {
   const [showNotifications, setShowNotifications] = useState(false);
 
   const [showAdminMenu, setShowAdminMenu] = useState(false);
+  const [registeredUser] = useState<RegisteredUser>(() => {
+    try { return JSON.parse(localStorage.getItem("user") || "{}"); }
+    catch { return {}; }
+  });
 
   const [showAllNotifications, setShowAllNotifications] = useState(false);
 
@@ -877,20 +882,6 @@ function Navbar({ role, onToggleSidebar }: NavbarProps) {
             md:gap-6
           "
         >
-          {/* ROLE */}
-
-          <h2
-            className="
-              hidden
-              md:block
-              text-lg
-              font-semibold
-              text-gray-700
-            "
-          >
-            {roleNames[role] || role}
-          </h2>
-
           {/* ==================================================
               NOTIFICATION BELL
               ================================================== */}
@@ -1262,17 +1253,7 @@ function Navbar({ role, onToggleSidebar }: NavbarProps) {
       transition
     "
             >
-              <User size={20} />
-
-              <span className="font-medium">{displayRole}</span>
-
-              <span
-                className={`text-xs transition-transform ${
-                  showAdminMenu ? "rotate-180" : ""
-                }`}
-              >
-                ▼
-              </span>
+              <User size={22} aria-hidden="true" />
             </button>
 
             {showAdminMenu && (
@@ -1281,7 +1262,7 @@ function Navbar({ role, onToggleSidebar }: NavbarProps) {
         absolute
         right-0
         top-12
-        w-52
+        w-72
         bg-white
         border
         border-gray-200
@@ -1291,13 +1272,10 @@ function Navbar({ role, onToggleSidebar }: NavbarProps) {
         overflow-hidden
       "
               >
-                {/* Dynamic user role */}
+                {/* Registered user details */}
                 <div className="px-4 py-3 border-b">
-                  <p className="font-semibold text-gray-800">{displayRole}</p>
-
-                  <p className="text-xs text-gray-500 mt-1">
-                    {accountDescription[currentRole] || "User Account"}
-                  </p>
+                  <p className="font-semibold text-gray-800">{registeredUser.name || "Registered User"}</p>
+                  <p className="mt-1 break-all text-sm text-gray-500">{registeredUser.email || "Email not available"}</p>
                 </div>
 
                 {/* Logout */}
