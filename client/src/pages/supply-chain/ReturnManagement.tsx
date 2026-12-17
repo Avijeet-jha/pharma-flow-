@@ -102,7 +102,10 @@ function ReturnManagement() {
     }
   }, []);
 
-  useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => {
+    // Start the async loader after the effect has completed its synchronous phase.
+    void Promise.resolve().then(() => loadData());
+  }, [loadData]);
 
   const eligibleDispatches = useMemo(
     () => dispatches.filter(d =>
