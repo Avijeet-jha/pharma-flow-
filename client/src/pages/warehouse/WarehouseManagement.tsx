@@ -445,15 +445,6 @@ function WarehouseManagement() {
           >
             Warehouse Management
           </h1>
-
-          <p
-            className="
-              text-gray-500
-              mt-1
-            "
-          >
-            Manage your company's warehouses and locations.
-          </p>
         </div>
 
         <button
