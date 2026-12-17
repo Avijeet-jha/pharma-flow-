@@ -256,7 +256,10 @@ function ReturnManagement() {
   const addDraftLine = () => {
     if (!selectedDispatch) return;
     const used = new Set(draftLines.map(line => line.batchId));
-    const next = selectedDispatch.items.find(item => !used.has(item.batchId));
+    const next = selectedDispatch.items.find(item =>
+      !used.has(item.batchId) &&
+      getRemainingReturnable(selectedDispatch.id, item.batchId) > 0
+    );
     if (next) setDraftLines(previous => [...previous, {
       batchId: next.batchId, quantity: "1", reason: "OTHER", description: ""
     }]);
@@ -267,6 +270,34 @@ function ReturnManagement() {
 
   const getMedicineForBatch = (batchId: string) =>
     selectedDispatch?.items.find(item => item.batchId === batchId);
+
+  const getRemainingReturnable = (dispatchId: string, batchId: string) => {
+    const dispatchItem = dispatches
+      .find(dispatch => dispatch.id === dispatchId)
+      ?.items.find(item => item.batchId === batchId);
+    if (!dispatchItem) return 0;
+
+    const alreadyRequested = returns
+      .filter(record =>
+        record.dispatchId === dispatchId &&
+        !["CANCELLED", "REJECTED"].includes(record.status)
+      )
+      .reduce((total, record) => {
+        const reserved = record.items
+          .filter(item => item.batchId === batchId)
+          .reduce(
+            (sum, item) => sum + (
+              record.status === "REQUESTED"
+                ? item.quantity
+                : item.approvedQuantity
+            ),
+            0
+          );
+        return total + reserved;
+      }, 0);
+
+    return Math.max(0, dispatchItem.quantity - alreadyRequested);
+  };
 
   return (
     <div className="space-y-6">
@@ -382,24 +413,97 @@ function ReturnManagement() {
               <>
                 <div className="rounded-lg bg-blue-50 p-3 text-xs text-blue-800">Return source warehouse: <strong>{selectedDispatch.destinationWarehouse?.warehouseName || "Original receiving warehouse"}</strong>. The backend requires the return to originate from this warehouse.</div>
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-slate-800">Medicines to return</h3><button type="button" onClick={addDraftLine} disabled={draftLines.length >= selectedDispatch.items.length} className="text-xs font-bold text-blue-600 disabled:text-slate-300">+ Add medicine</button></div>
-                  {draftLines.map((line, index) => {
-                    const dispatchItem = getMedicineForBatch(line.batchId);
-                    return <div key={index} className="rounded-xl border border-slate-200 p-3">
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div><label className="mb-1 block text-xs font-semibold text-slate-600">Medicine / Batch</label>
-                          <select value={line.batchId} onChange={e => updateDraft(index, { batchId: e.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
-                            {selectedDispatch.items.map(item => <option key={item.id} value={item.batchId}>{item.batch?.medicine?.medicineName || "Medicine"} {item.batch?.medicine?.strength || ""} — {item.batch?.batchNumber || item.batchId.slice(0, 8)} (Delivered: {item.quantity})</option>)}
-                          </select>
-                          <p className="mt-1 text-xs text-slate-500">Delivered quantity: {dispatchItem?.quantity ?? "—"}</p>
-                        </div>
-                        <div><label className="mb-1 block text-xs font-semibold text-slate-600">Return quantity</label><input type="number" min="1" max={dispatchItem?.quantity || undefined} value={line.quantity} onChange={e => updateDraft(index, { quantity: e.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></div>
-                        <div><label className="mb-1 block text-xs font-semibold text-slate-600">Reason</label><select value={line.reason} onChange={e => updateDraft(index, { reason: e.target.value as ReturnReason })} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">{Object.entries(reasonLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
-                        <div><label className="mb-1 block text-xs font-semibold text-slate-600">Description (optional)</label><input value={line.description} onChange={e => updateDraft(index, { description: e.target.value })} placeholder="Describe the issue..." className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></div>
-                      </div>
-                      {draftLines.length > 1 && <button type="button" onClick={() => setDraftLines(previous => previous.filter((_, i) => i !== index))} className="mt-2 text-xs font-semibold text-rose-600">Remove item</button>}
-                    </div>;
-                  })}
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-800">Medicines to return</h3>
+                      <p className="text-xs text-slate-500">Add multiple medicines from this delivered dispatch.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={addDraftLine}
+                      disabled={draftLines.length >= selectedDispatch.items.filter(item => getRemainingReturnable(selectedDispatch.id, item.batchId) > 0).length}
+                      className="shrink-0 rounded-lg border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      + Add medicine
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full min-w-[900px] text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-500">
+                        <tr>
+                          <th className="px-3 py-3">Medicine / Batch</th>
+                          <th className="px-3 py-3">Delivered</th>
+                          <th className="px-3 py-3">Available</th>
+                          <th className="px-3 py-3">Return quantity</th>
+                          <th className="px-3 py-3">Reason</th>
+                          <th className="px-3 py-3">Description</th>
+                          <th className="px-3 py-3">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {draftLines.map((line, index) => {
+                          const dispatchItem = getMedicineForBatch(line.batchId);
+                          const remaining = getRemainingReturnable(selectedDispatch.id, line.batchId);
+                          const usedByOtherLines = new Set(draftLines.filter((_, i) => i !== index).map(item => item.batchId));
+                          return (
+                            <tr key={index} className="align-top">
+                              <td className="px-3 py-3">
+                                <select
+                                  value={line.batchId}
+                                  onChange={e => {
+                                    const batchId = e.target.value;
+                                    const available = getRemainingReturnable(selectedDispatch.id, batchId);
+                                    updateDraft(index, {
+                                      batchId,
+                                      quantity: String(Math.min(Number(line.quantity) || 1, available) || 1)
+                                    });
+                                  }}
+                                  className="min-w-[190px] rounded-lg border border-slate-200 bg-white px-2 py-2"
+                                >
+                                  {selectedDispatch.items.map(item => {
+                                    const available = getRemainingReturnable(selectedDispatch.id, item.batchId);
+                                    return (
+                                      <option key={item.id} value={item.batchId} disabled={usedByOtherLines.has(item.batchId) || available <= 0}>
+                                        {item.batch?.medicine?.medicineName || "Medicine"} {item.batch?.medicine?.strength || ""} — {item.batch?.batchNumber || item.batchId.slice(0, 8)}
+                                      </option>
+                                    );
+                                  })}
+                                </select>
+                                <p className="mt-1 text-[11px] text-slate-500">{dispatchItem?.batch?.medicine?.dosageForm || ""}</p>
+                              </td>
+                              <td className="px-3 py-3 font-semibold text-slate-700">{dispatchItem?.quantity ?? "—"}</td>
+                              <td className="px-3 py-3 font-semibold text-emerald-700">{remaining}</td>
+                              <td className="px-3 py-3">
+                                <input type="number" min="1" max={remaining} value={line.quantity}
+                                  onChange={e => updateDraft(index, { quantity: e.target.value })}
+                                  className="w-24 rounded-lg border border-slate-200 px-2 py-2" />
+                              </td>
+                              <td className="px-3 py-3">
+                                <select value={line.reason}
+                                  onChange={e => updateDraft(index, { reason: e.target.value as ReturnReason })}
+                                  className="min-w-[150px] rounded-lg border border-slate-200 px-2 py-2">
+                                  {Object.entries(reasonLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                </select>
+                              </td>
+                              <td className="px-3 py-3">
+                                <input value={line.description}
+                                  onChange={e => updateDraft(index, { description: e.target.value })}
+                                  placeholder="Optional details"
+                                  className="min-w-[140px] rounded-lg border border-slate-200 px-2 py-2" />
+                              </td>
+                              <td className="px-3 py-3">
+                                <button type="button"
+                                  onClick={() => setDraftLines(previous => previous.filter((_, i) => i !== index))}
+                                  className="text-xs font-semibold text-rose-600">Remove</button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        {draftLines.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-500">Add a medicine to start this return request.</td></tr>}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-[11px] text-slate-500">Medicine and batch details are loaded from the selected delivered dispatch. Previously requested quantities are deducted from the available return quantity.</p>
                 </div>
               </>
             )}
@@ -407,7 +511,7 @@ function ReturnManagement() {
           </div>
           <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4">
             <button onClick={() => setShowCreate(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600">Cancel</button>
-            <button disabled={creating || !selectedDispatch || !draftLines.length || draftLines.some(line => !Number.isInteger(Number(line.quantity)) || Number(line.quantity) <= 0 || Number(line.quantity) > (getMedicineForBatch(line.batchId)?.quantity || 0))} onClick={() => void submitCreate()} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{creating && <Loader2 size={15} className="animate-spin" />}Submit Return</button>
+            <button disabled={creating || !selectedDispatch || !draftLines.length || draftLines.some(line => !Number.isInteger(Number(line.quantity)) || Number(line.quantity) <= 0 || Number(line.quantity) > getRemainingReturnable(selectedDispatch.id, line.batchId))} onClick={() => void submitCreate()} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{creating && <Loader2 size={15} className="animate-spin" />}Submit Return</button>
           </div>
         </Modal>
       )}
