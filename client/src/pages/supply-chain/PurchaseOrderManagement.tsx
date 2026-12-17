@@ -1116,7 +1116,7 @@ export default function PurchaseOrderManagement() {
             <div className="flex min-h-[300px] items-center justify-center">
               <div className="flex items-center gap-2 text-sm text-slate-500">
                 <Loader2 size={18} className="animate-spin text-blue-600" />
-                Loading purchase orders...
+                {isPharma ? "Loading incoming order requests..." : "Loading purchase orders..."}
               </div>
             </div>
           ) : filteredOrders.length === 0 ? (
@@ -1124,7 +1124,7 @@ export default function PurchaseOrderManagement() {
               <div className="mb-4 rounded-full bg-slate-100 p-4 text-slate-400">
                 <Package size={28} />
               </div>
-              <h3 className="font-semibold text-slate-800">No purchase orders found</h3>
+              <h3 className="font-semibold text-slate-800">{isPharma ? "No incoming order requests" : "No purchase orders found"}</h3>
               <p className="mt-1 text-sm text-slate-500">
                 {isPharma
                   ? "Buyer order requests will appear here when submitted."
@@ -1277,14 +1277,16 @@ export default function PurchaseOrderManagement() {
                               </button>
                             )}
 
-                            {/* General View Details Button */}
-                            <button
-                              type="button"
-                              onClick={() => setSelectedOrder(order)}
-                              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-                            >
-                              {isPharma ? "View" : "Details"}
-                            </button>
+                            {/* Existing details view remains available for buyers and non-pending requests. */}
+                            {(!isPharma || !isPending) && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedOrder(order)}
+                                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                              >
+                                {isPharma ? "View" : "Details"}
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
