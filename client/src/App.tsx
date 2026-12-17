@@ -23,6 +23,7 @@ import PurchaseOrderManagement from "./pages/supply-chain/PurchaseOrderManagemen
 import SalesManagement from "./pages/supply-chain/SalesManagement";
 import InvoiceManagement from "./pages/supply-chain/InvoiceManagement";
 import DispatchManagement from "./pages/supply-chain/DispatchManagement";
+import ReturnManagement from "./pages/supply-chain/ReturnManagement";
 import InventoryManagement from "./pages/inventory/InventoryManagement";
 import ExpiryManagement from "./pages/inventory/ExpiryManagement";
 
