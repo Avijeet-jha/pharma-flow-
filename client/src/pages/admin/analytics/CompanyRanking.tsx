@@ -9,10 +9,6 @@ function CompanyRanking() {
           Top Performing Companies
         </h1>
 
-        <p className="text-gray-500">
-          View companies ranked according to overall platform performance.
-        </p>
-
       </div>
     </MainLayout>
   );
