@@ -232,10 +232,6 @@ function CompanyDetails() {
                   {company.companyName}
                 </h1>
 
-                <p className="text-gray-500 mt-1">
-                  {company.companyType}
-                </p>
-
               </div>
 
             </div>
