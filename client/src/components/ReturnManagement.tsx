@@ -191,6 +191,7 @@ function ReturnManagement() {
     setActionBusy(true); setError(""); setSuccess("");
     try {
       await action();
+      setNumbers({});
       setSuccess(message);
       await refreshActive(activeReturn.id);
     } catch (e) { setError(e instanceof Error ? e.message : "Action failed"); }
@@ -241,7 +242,7 @@ function ReturnManagement() {
         expiredQuantity: expired, quarantinedQuantity: quarantined, notes: remarks.trim() || undefined };
     }).filter(item => item.acceptedQuantity + item.defectiveQuantity + item.expiredQuantity + item.quarantinedQuantity > 0);
     void runAction(() => inspectReturn(activeReturn.id, { items, remarks: remarks.trim() || undefined }),
-      "Inspection completed.");
+      "Inspection progress saved.");
   };
 
   const submitResolve = () => {
