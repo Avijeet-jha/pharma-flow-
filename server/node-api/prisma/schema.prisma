@@ -933,6 +933,12 @@ model ReturnItem {
   // Seller receiving
   receivedQuantity Int @default(0)
 
+  // Quantity cancelled before pickup; picked-up quantities are never erased.
+  cancelledQuantity Int @default(0)
+
+  // Cumulative inspection progress; each inspection submission is incremental.
+  inspectedQuantity Int @default(0)
+
   // Inspection
   inspectionStatus ReturnInspectionStatus @default(PENDING)
 
