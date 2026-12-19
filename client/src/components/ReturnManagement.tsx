@@ -70,7 +70,7 @@ function ReturnManagement() {
   const [pickupDeadline, setPickupDeadline] = useState("");
   const [remarks, setRemarks] = useState("");
   const [numbers, setNumbers] = useState<NumberMap>({});
-  const [resolutionType, setResolutionType] = useState<"REFUND" | "CREDIT_NOTE" | "REPLACEMENT">("CREDIT_NOTE");
+  const [resolutionType, setResolutionType] = useState<"REFUND" | "CREDIT_NOTE">("CREDIT_NOTE");
   const [resolutionAmount, setResolutionAmount] = useState("");
   const [resolutionReference, setResolutionReference] = useState("");
   const [resolutionNotes, setResolutionNotes] = useState("");
@@ -584,7 +584,7 @@ function ReturnManagement() {
             {isSeller(activeReturn) && activeReturn.status === "INSPECTED" && (
               <ActionPanel title="Resolve return — Seller">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div><label className="text-xs font-semibold text-slate-600">Resolution type</label><select value={resolutionType} onChange={e => setResolutionType(e.target.value as typeof resolutionType)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"><option value="REFUND">Refund</option><option value="CREDIT_NOTE">Credit Note</option><option value="REPLACEMENT">Replacement</option></select></div>
+                  <div><label className="text-xs font-semibold text-slate-600">Resolution type</label><select value={resolutionType} onChange={e => setResolutionType(e.target.value as typeof resolutionType)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"><option value="REFUND">Refund</option><option value="CREDIT_NOTE">Credit Note</option></select></div>
                   <div><label className="text-xs font-semibold text-slate-600">Amount (optional)</label><input type="number" min="0" value={resolutionAmount} onChange={e => setResolutionAmount(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></div>
                   <div><label className="text-xs font-semibold text-slate-600">Reference number</label><input value={resolutionReference} onChange={e => setResolutionReference(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></div>
                   <div><label className="text-xs font-semibold text-slate-600">Resolution notes</label><input value={resolutionNotes} onChange={e => setResolutionNotes(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></div>
@@ -595,7 +595,7 @@ function ReturnManagement() {
 
             {isSeller(activeReturn) && activeReturn.status === "RESOLVED" && (
               <ActionPanel title="Complete return">
-                <p className="text-sm text-slate-600">Confirm that the refund, credit note or replacement has been processed.</p>
+                <p className="text-sm text-slate-600">Confirm that the refund or credit note has been processed. A new medicine request must be created through a fresh Purchase Order.</p>
                 <ActionButton busy={actionBusy} onClick={() => void runAction(() => completeReturn(activeReturn.id), "Return marked as completed.")}>Complete Return</ActionButton>
               </ActionPanel>
             )}
