@@ -867,7 +867,7 @@ export const resolveReturn = async (
   companyId: string,
   userId: string,
   data: {
-    type: "REFUND" | "CREDIT_NOTE" | "REPLACEMENT";
+    type: "REFUND" | "CREDIT_NOTE";
     amount?: number;
     referenceNumber?: string;
     notes?: string;
@@ -889,6 +889,10 @@ export const resolveReturn = async (
       throw new Error("Only fully inspected returns can be resolved");
     }
 
+    if (data.type !== "REFUND" && data.type !== "CREDIT_NOTE") {
+      throw new Error("Return resolution must be either REFUND or CREDIT_NOTE. New medicine requests must use a new Purchase Order.");
+    }
+
     const existingResolution = await tx.returnResolution.findUnique({
       where: { returnRequestId: returnId },
     });
@@ -903,7 +907,7 @@ export const resolveReturn = async (
       throw new Error("Resolution amount must be zero or greater");
     }
 
-    if (data.amount !== undefined && data.type !== "REPLACEMENT") {
+    if (data.amount !== undefined) {
       const returnWithOrder = await tx.returnRequest.findUnique({
         where: { id: returnId },
         include: {
