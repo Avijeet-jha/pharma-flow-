@@ -1,0 +1,3 @@
+ALTER TABLE "ReturnItem"
+ADD COLUMN "cancelledQuantity" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "inspectedQuantity" INTEGER NOT NULL DEFAULT 0;
