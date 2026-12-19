@@ -310,167 +310,94 @@ export const createDispatch = async (data: {
       throw new Error("Source and destination warehouses cannot be the same");
     }
 
-    /*
-     * =====================================================
-     * 7. GET EXISTING DISPATCH QUANTITIES
-     *
-     * This prevents:
-     *
-     * PO = 100
-     *
-     * Dispatch 1 = 70
-     * Dispatch 2 = 50
-     *
-     * Total = 120 ❌
-     *
-     * Only 30 should remain available.
-     * =====================================================
-     */
-
-    const existingDispatchItems = await tx.dispatchItem.findMany({
-      where: {
-        dispatch: {
-          purchaseOrderId: data.purchaseOrderId,
-
-          status: {
-            in: ["PENDING", "DISPATCHED", "DELIVERED"],
-          },
-        },
-      },
-    });
-
-    /*
-     * =====================================================
-     * 8. VALIDATE EACH ITEM
-     * =====================================================
-     */
+    // Combine repeated batch lines before checking quantities.
+    const requestedByBatch = new Map<string, number>();
 
     for (const item of data.items) {
-      /*
-       * Quantity must be a positive integer.
-       */
-
       if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
         throw new Error("Dispatch quantity must be a positive integer");
       }
 
-      /*
-       * Find batch.
-       */
+      requestedByBatch.set(
+        item.batchId,
+        (requestedByBatch.get(item.batchId) ?? 0) + item.quantity,
+      );
+    }
 
+    const batchDetails = new Map<string, { medicineId: string }>();
+
+    for (const batchId of requestedByBatch.keys()) {
       const batch = await tx.medicineBatch.findUnique({
-        where: {
-          id: item.batchId,
-        },
+        where: { id: batchId },
+        select: { id: true, medicineId: true },
       });
 
       if (!batch) {
-        throw new Error(`Batch not found: ${item.batchId}`);
+        throw new Error(`Batch not found: ${batchId}`);
       }
 
-      /*
-       * Find corresponding PO item.
-       */
-
-      const purchaseOrderItem = purchaseOrder.items.find(
-        (poItem) => poItem.medicineId === batch.medicineId,
-      );
-
-      if (!purchaseOrderItem) {
-        throw new Error(
-          `Batch ${item.batchId} does not belong to this purchase order`,
-        );
-      }
-
-      /*
-       * =================================================
-       * CALCULATE ALREADY DISPATCHED QUANTITY
-       *
-       * IMPORTANT:
-       *
-       * We calculate this by MEDICINE / PO ITEM,
-       * not only by batch.
-       *
-       * This prevents:
-       *
-       * PO = 200
-       *
-       * Batch A = 120
-       * Batch B = 100
-       *
-       * Total = 220 ❌
-       *
-       * =================================================
-       */
-
-      let alreadyDispatched = 0;
-
-      for (const dispatchItem of existingDispatchItems) {
-        const dispatchedBatch = await tx.medicineBatch.findUnique({
-          where: {
-            id: dispatchItem.batchId,
-          },
-        });
-
-        if (
-          dispatchedBatch &&
-          dispatchedBatch.medicineId === purchaseOrderItem.medicineId
-        ) {
-          alreadyDispatched += dispatchItem.quantity;
-        }
-      }
-
-      /*
-       * =================================================
-       * REMAINING PO QUANTITY
-       * =================================================
-       */
-
-      const remainingQuantity = purchaseOrderItem.quantity - alreadyDispatched;
-
-      /*
-       * =================================================
-       * VALIDATE CURRENT DISPATCH
-       * =================================================
-       */
-
-      if (item.quantity > remainingQuantity) {
-        throw new Error(
-          `Dispatch quantity for medicine ${purchaseOrderItem.medicineId} exceeds remaining ordered quantity. Remaining quantity: ${remainingQuantity}`,
-        );
-      }
-
-      /*
-       * =================================================
-       * CHECK SOURCE INVENTORY
-       * =================================================
-       */
+      batchDetails.set(batchId, { medicineId: batch.medicineId });
 
       const sourceInventory = await tx.inventory.findUnique({
         where: {
           warehouseId_batchId: {
             warehouseId: data.sourceWarehouseId,
-
-            batchId: item.batchId,
+            batchId,
           },
         },
       });
 
+      const requestedQuantity = requestedByBatch.get(batchId)!;
+
       if (!sourceInventory) {
-        throw new Error(
-          `Batch ${item.batchId} is not available in the source warehouse`,
-        );
+        throw new Error(`Batch ${batchId} is not available in the source warehouse`);
       }
 
-      /*
-       * =================================================
-       * CHECK AVAILABLE INVENTORY
-       * =================================================
-       */
-
-      if (sourceInventory.quantity < item.quantity) {
+      if (sourceInventory.quantity < requestedQuantity) {
         throw new Error(
-          `Insufficient inventory for batch ${item.batchId}. Available: ${sourceInventory.quantity}, requested: ${item.quantity}`,
+          `Insufficient inventory for batch ${batchId}. Available: ${sourceInventory.quantity}, requested: ${requestedQuantity}`,
+        );
+      }
+    }
+
+    // Check total dispatch quantity against each purchase order medicine.
+    for (const purchaseOrderItem of purchaseOrder.items) {
+      const requestedForMedicine = [...requestedByBatch.entries()]
+        .filter(([batchId]) =>
+          batchDetails.get(batchId)?.medicineId === purchaseOrderItem.medicineId,
+        )
+        .reduce((total, [, quantity]) => total + quantity, 0);
+
+      const alreadyDispatched = existingDispatchItems
+        .filter((dispatchItem) =>
+          batchDetails.has(dispatchItem.batchId)
+            ? batchDetails.get(dispatchItem.batchId)?.medicineId === purchaseOrderItem.medicineId
+            : false,
+        )
+        .reduce((total, item) => total + item.quantity, 0);
+
+      // Existing dispatches may use other batches, so look up their medicine too.
+      const existingBatchIds = [
+        ...new Set(existingDispatchItems.map((item) => item.batchId)),
+      ].filter((batchId) => !batchDetails.has(batchId));
+
+      for (const batchId of existingBatchIds) {
+        const batch = await tx.medicineBatch.findUnique({
+          where: { id: batchId },
+          select: { medicineId: true },
+        });
+        if (batch) batchDetails.set(batchId, { medicineId: batch.medicineId });
+      }
+
+      const totalAlreadyDispatched = existingDispatchItems
+        .filter((item) => batchDetails.get(item.batchId)?.medicineId === purchaseOrderItem.medicineId)
+        .reduce((total, item) => total + item.quantity, 0);
+
+      const remainingQuantity = purchaseOrderItem.quantity - totalAlreadyDispatched;
+
+      if (requestedForMedicine > remainingQuantity) {
+        throw new Error(
+          `Dispatch quantity for medicine ${purchaseOrderItem.medicineId} exceeds remaining ordered quantity. Remaining quantity: ${remainingQuantity}`,
         );
       }
     }
@@ -1018,5 +945,7 @@ export const updateDispatchStatus = async (
      */
 
     throw new Error("Invalid dispatch status transition");
+  }, {
+    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
   });
 };
