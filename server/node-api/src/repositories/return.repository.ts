@@ -275,6 +275,7 @@ export const createReturnRequest = async (
       include: returnDetails,
     });
 
+    await tx.notification.create({ data: { senderCompanyId: dispatch.purchaseOrder.buyerCompanyId, recipientCompanyId: dispatch.purchaseOrder.sellerCompanyId, title: "New return request", message: `A return request ${returnRequest.returnNumber} was submitted for your purchase order.`, type: "RETURN_REQUEST" } });
     return returnRequest;
   }, {
     isolationLevel: "Serializable",
@@ -395,13 +396,10 @@ export const reviewReturnRequest = async (
       },
     });
 
-    return tx.returnRequest.findUnique({
-      where: { id: returnId },
-      include: returnDetails,
-    });
-  }, {
-    isolationLevel: "Serializable",
-  });
+    await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.buyerCompanyId, title: `Return ${newStatus.toLowerCase()}`, message: `The seller reviewed return ${returnRequest.returnNumber}: ${newStatus.toLowerCase()}.`, type: "RETURN_REVIEW" } });
+    await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.sellerCompanyId, title: "Return cancellation updated", message: `Buyer cancelled unpicked quantities for return ${returnRequest.returnNumber}.`, type: "RETURN_CANCELLED" } });
+    return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
+  }, { isolationLevel: "Serializable" });
 };
 
 // ======================================================
@@ -553,13 +551,9 @@ export const confirmReturnPickup = async (
       });
     }
 
-    return tx.returnRequest.findUnique({
-      where: { id: returnId },
-      include: returnDetails,
-    });
-  }, {
-    isolationLevel: "Serializable",
-  });
+    await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.sellerCompanyId, title: "Return pickup confirmed", message: `Buyer confirmed pickup quantities for return ${returnRequest.returnNumber}.`, type: "RETURN_PICKUP" } });
+    return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
+  }, { isolationLevel: "Serializable" });
 };
 
 // ======================================================
@@ -709,13 +703,9 @@ export const receiveReturn = async (
       });
     }
 
-    return tx.returnRequest.findUnique({
-      where: { id: returnId },
-      include: returnDetails,
-    });
-  }, {
-    isolationLevel: "Serializable",
-  });
+    await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.buyerCompanyId, title: "Returned medicines received", message: `Seller received returned medicines for ${returnRequest.returnNumber}.`, type: "RETURN_RECEIVED" } });
+    return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
+  }, { isolationLevel: "Serializable" });
 };
 
 // ======================================================
@@ -831,13 +821,9 @@ export const inspectReturn = async (
       });
     }
 
-    return tx.returnRequest.findUnique({
-      where: { id: returnId },
-      include: returnDetails,
-    });
-  }, {
-    isolationLevel: "Serializable",
-  });
+    await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.buyerCompanyId, title: "Return inspection updated", message: `Inspection progress was updated for return ${returnRequest.returnNumber}.`, type: "RETURN_INSPECTION" } });
+    return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
+  }, { isolationLevel: "Serializable" });
 };
 
 // ======================================================
@@ -949,13 +935,9 @@ export const resolveReturn = async (
       },
     });
 
-    return tx.returnRequest.findUnique({
-      where: { id: returnId },
-      include: returnDetails,
-    });
-  }, {
-    isolationLevel: "Serializable",
-  });
+    await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.buyerCompanyId, title: "Return resolution saved", message: `Seller recorded a ${data.type.toLowerCase()} resolution for return ${returnRequest.returnNumber}.`, type: "RETURN_RESOLUTION" } });
+    return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
+  }, { isolationLevel: "Serializable" });
 };
 
 // ======================================================
@@ -1001,13 +983,9 @@ export const completeReturn = async (
       },
     });
 
-    return tx.returnRequest.findUnique({
-      where: { id: returnId },
-      include: returnDetails,
-    });
-  }, {
-    isolationLevel: "Serializable",
-  });
+    await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.buyerCompanyId, title: "Return completed", message: `Return ${returnRequest.returnNumber} has been marked completed.`, type: "RETURN_COMPLETED" } });
+    return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
+  }, { isolationLevel: "Serializable" });
 };
 
 // ======================================================
