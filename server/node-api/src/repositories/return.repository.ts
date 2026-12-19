@@ -1058,11 +1058,32 @@ export const cancelReturn = async (
         where: { id: returnId },
         data: { status: newStatus, ...(newStatus === "IN_TRANSIT" ? { pickupConfirmedAt: new Date(), dispatchedAt: new Date() } : {}) },
       });
-      await tx.returnStatusHistory.create({
-        data: { returnRequestId: returnId, previousStatus: returnRequest.status, newStatus, changedBy: userId,
-          remarks: remarks ?? (pickedUpTotal > 0 ? "Unpicked quantities cancelled; picked-up quantities remain active" : "Buyer cancelled the return request") },
-      });
     }
+
+    await tx.returnStatusHistory.create({
+      data: {
+        returnRequestId: returnId,
+        previousStatus: returnRequest.status,
+        newStatus,
+        changedBy: userId,
+        remarks: remarks ?? (pickedUpTotal > 0
+          ? "Unpicked quantities cancelled; picked-up quantities remain active"
+          : "Buyer cancelled the return request"),
+      },
+    });
+
+    await tx.notification.create({
+      data: {
+        senderCompanyId: companyId,
+        recipientCompanyId: returnRequest.sellerCompanyId,
+        title: newStatus === "CANCELLED" ? "Return request cancelled" : "Return quantity updated",
+        message: newStatus === "CANCELLED"
+          ? `Buyer cancelled return ${returnRequest.returnNumber}.`
+          : `Buyer cancelled the unpicked balance of return ${returnRequest.returnNumber}. Picked-up quantities remain active.`,
+        type: "RETURN_CANCELLATION",
+      },
+    });
+
     return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
   });
 };
