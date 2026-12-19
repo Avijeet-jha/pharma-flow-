@@ -1,4 +1,12 @@
 import prisma from "../config/prisma";
+import { Prisma } from "../generated/prisma";
+
+const runSerializableTransaction = async <T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> => {
+  for (let attempt = 1; ; attempt++) {
+    try { return await prisma.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }); }
+    catch (error) { const code = (error as { code?: string }).code; if (code !== "P2034" || attempt >= 3) throw error; }
+  }
+};
 
 type ReturnReason =
   | "WRONG_QUANTITY_OR_MEDICINE"
@@ -159,7 +167,7 @@ export const createReturnRequest = async (
   userId: string,
   data: CreateReturnInput,
 ) => {
-  return prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(async (tx) => {
     if (!data.dispatchId || !data.sourceWarehouseId) {
       throw new Error("Dispatch and source warehouse are required");
     }
@@ -234,6 +242,11 @@ export const createReturnRequest = async (
     for (const [batchId, requestedQuantity] of requestedByBatch) {
       const deliveredQuantity = deliveredDispatches.reduce((sum, row) =>
         sum + row.items.filter((entry) => entry.batchId === batchId).reduce((v, entry) => v + entry.quantity, 0), 0);
+      const deliveredToSourceWarehouse = deliveredDispatches
+        .filter((row) => row.destinationWarehouseId === sourceWarehouse.id)
+        .reduce((sum, row) => sum + row.items.filter((entry) => entry.batchId === batchId)
+          .reduce((v, entry) => v + entry.quantity, 0), 0);
+
       const reservedQuantity = relatedReturns.reduce((sum, row) =>
         sum + row.items.filter((entry) => entry.batchId === batchId).reduce((v, entry) => {
           if (row.status === "CANCELLED") return v + entry.pickedUpQuantity;
@@ -241,9 +254,21 @@ export const createReturnRequest = async (
           if (row.status === "APPROVED") return v + Math.max(0, entry.approvedQuantity - entry.cancelledQuantity);
           return v + entry.pickedUpQuantity;
         }, 0), 0);
-      const available = Math.max(0, deliveredQuantity - reservedQuantity);
+      const reservedAtSourceWarehouse = relatedReturns
+        .filter((row) => row.sourceWarehouseId === sourceWarehouse.id)
+        .reduce((sum, row) => sum + row.items.filter((entry) => entry.batchId === batchId)
+          .reduce((v, entry) => {
+            if (row.status === "CANCELLED") return v + entry.pickedUpQuantity;
+            if (row.status === "REQUESTED") return v + entry.quantity;
+            if (row.status === "APPROVED") return v + Math.max(0, entry.approvedQuantity - entry.cancelledQuantity);
+            return v + entry.pickedUpQuantity;
+          }, 0), 0);
+
+      const availableAcrossPurchaseOrder = Math.max(0, deliveredQuantity - reservedQuantity);
+      const availableAtSourceWarehouse = Math.max(0, deliveredToSourceWarehouse - reservedAtSourceWarehouse);
+      const available = Math.min(availableAcrossPurchaseOrder, availableAtSourceWarehouse);
       if (requestedQuantity > available) throw new Error(
-        `Return quantity exceeds remaining delivered quantity for batch ${batchId} across this purchase order. Available: ${available}`);
+        `Return quantity for batch ${batchId} exceeds the remaining delivered quantity. Available from selected warehouse: ${available}`);
     }
 
     const returnRequest = await tx.returnRequest.create({
@@ -277,8 +302,6 @@ export const createReturnRequest = async (
 
     await tx.notification.create({ data: { senderCompanyId: dispatch.purchaseOrder.buyerCompanyId, recipientCompanyId: dispatch.purchaseOrder.sellerCompanyId, title: "New return request", message: `A return request ${returnRequest.returnNumber} was submitted for your purchase order.`, type: "RETURN_REQUEST" } });
     return returnRequest;
-  }, {
-    isolationLevel: "Serializable",
   });
 };
 
@@ -292,7 +315,7 @@ export const reviewReturnRequest = async (
   userId: string,
   data: ReviewReturnInput,
 ) => {
-  return prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(async (tx) => {
     const returnRequest = await tx.returnRequest.findFirst({
       where: {
         id: returnId,
@@ -397,9 +420,8 @@ export const reviewReturnRequest = async (
     });
 
     await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.buyerCompanyId, title: `Return ${newStatus.toLowerCase()}`, message: `The seller reviewed return ${returnRequest.returnNumber}: ${newStatus.toLowerCase()}.`, type: "RETURN_REVIEW" } });
-    await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.sellerCompanyId, title: "Return cancellation updated", message: `Buyer cancelled unpicked quantities for return ${returnRequest.returnNumber}.`, type: "RETURN_CANCELLED" } });
     return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
-  }, { isolationLevel: "Serializable" });
+  });
 };
 
 // ======================================================
@@ -415,7 +437,7 @@ export const confirmReturnPickup = async (
     pickedUpQuantity: number;
   }[],
 ) => {
-  return prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(async (tx) => {
     const returnRequest = await tx.returnRequest.findFirst({
       where: {
         id: returnId,
@@ -462,7 +484,7 @@ export const confirmReturnPickup = async (
         !Number.isInteger(pickupItem.pickedUpQuantity) ||
         pickupItem.pickedUpQuantity <= 0 ||
         pickupItem.pickedUpQuantity >
-          item.approvedQuantity - item.pickedUpQuantity
+          item.approvedQuantity - item.pickedUpQuantity - item.cancelledQuantity
       ) {
         throw new Error(`Invalid pickup quantity for return item ${item.id}`);
       }
@@ -553,7 +575,7 @@ export const confirmReturnPickup = async (
 
     await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.sellerCompanyId, title: "Return pickup confirmed", message: `Buyer confirmed pickup quantities for return ${returnRequest.returnNumber}.`, type: "RETURN_PICKUP" } });
     return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
-  }, { isolationLevel: "Serializable" });
+  });
 };
 
 // ======================================================
@@ -566,7 +588,7 @@ export const receiveReturn = async (
   userId: string,
   data: ReceiveReturnInput,
 ) => {
-  return prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(async (tx) => {
     const returnRequest = await tx.returnRequest.findFirst({
       where: {
         id: returnId,
@@ -596,6 +618,10 @@ export const receiveReturn = async (
       throw new Error(
         "Selected destination warehouse does not belong to your company",
       );
+    }
+
+    if (returnRequest.destinationWarehouseId && returnRequest.destinationWarehouseId !== destinationWarehouse.id) {
+      throw new Error("All partial receiving for one return must use the same destination warehouse");
     }
 
     if (!Array.isArray(data.items) || data.items.length === 0) {
@@ -711,7 +737,7 @@ export const receiveReturn = async (
 
     await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.buyerCompanyId, title: "Returned medicines received", message: `Seller received returned medicines for ${returnRequest.returnNumber}.`, type: "RETURN_RECEIVED" } });
     return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
-  }, { isolationLevel: "Serializable" });
+  });
 };
 
 // ======================================================
@@ -724,7 +750,7 @@ export const inspectReturn = async (
   userId: string,
   data: InspectReturnInput,
 ) => {
-  return prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(async (tx) => {
     const returnRequest = await tx.returnRequest.findFirst({
       where: {
         id: returnId,
@@ -829,7 +855,7 @@ export const inspectReturn = async (
 
     await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.buyerCompanyId, title: "Return inspection updated", message: `Inspection progress was updated for return ${returnRequest.returnNumber}.`, type: "RETURN_INSPECTION" } });
     return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
-  }, { isolationLevel: "Serializable" });
+  });
 };
 
 // ======================================================
@@ -847,7 +873,7 @@ export const resolveReturn = async (
     notes?: string;
   },
 ) => {
-  return prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(async (tx) => {
     const returnRequest = await tx.returnRequest.findFirst({
       where: {
         id: returnId,
@@ -943,7 +969,7 @@ export const resolveReturn = async (
 
     await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.buyerCompanyId, title: "Return resolution saved", message: `Seller recorded a ${data.type.toLowerCase()} resolution for return ${returnRequest.returnNumber}.`, type: "RETURN_RESOLUTION" } });
     return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
-  }, { isolationLevel: "Serializable" });
+  });
 };
 
 // ======================================================
@@ -955,7 +981,7 @@ export const completeReturn = async (
   companyId: string,
   userId: string,
 ) => {
-  return prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(async (tx) => {
     const returnRequest = await tx.returnRequest.findFirst({
       where: {
         id: returnId,
@@ -991,7 +1017,7 @@ export const completeReturn = async (
 
     await tx.notification.create({ data: { senderCompanyId: companyId, recipientCompanyId: returnRequest.buyerCompanyId, title: "Return completed", message: `Return ${returnRequest.returnNumber} has been marked completed.`, type: "RETURN_COMPLETED" } });
     return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
-  }, { isolationLevel: "Serializable" });
+  });
 };
 
 // ======================================================
@@ -1004,7 +1030,7 @@ export const cancelReturn = async (
   userId: string,
   remarks?: string,
 ) => {
-  return prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(async (tx) => {
     const returnRequest = await tx.returnRequest.findFirst({
       where: { id: returnId, buyerCompanyId: companyId }, include: { items: true },
     });
@@ -1038,5 +1064,5 @@ export const cancelReturn = async (
       });
     }
     return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
-  }, { isolationLevel: "Serializable" });
+  });
 };
