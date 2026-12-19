@@ -2,14 +2,11 @@ import {
   getInventoryByCompany,
   getInventoryById,
   createInventory,
-  updateInventoryQuantity,
   adjustInventory,
   getLowStockInventory,
 } from "../repositories/inventory.repository";
 
-export const getInventory = async (
-  companyId: string
-) => {
+export const getInventory = async (companyId: string) => {
   return getInventoryByCompany(companyId);
 };
 
@@ -17,30 +14,16 @@ export const getInventoryItem = async (
   inventoryId: string,
   companyId: string
 ) => {
-  return getInventoryById(
-    inventoryId,
-    companyId
-  );
+  return getInventoryById(inventoryId, companyId);
 };
 
 export const registerInventory = async (data: {
+  companyId: string;
   warehouseId: string;
   batchId: string;
   quantity: number;
 }) => {
   return createInventory(data);
-};
-
-export const editInventoryQuantity = async (
-  inventoryId: string,
-  companyId: string,
-  quantity: number
-) => {
-  return updateInventoryQuantity(
-    inventoryId,
-    companyId,
-    quantity
-  );
 };
 
 export const updateInventoryStock = async (data: {
@@ -53,19 +36,11 @@ export const updateInventoryStock = async (data: {
   return adjustInventory(data);
 };
 
-// =========================================================
-// GET LOW STOCK INVENTORY
-// =========================================================
-export const getLowStockItems = async (
-  companyId: string
-) => {
+export const getLowStockItems = async (companyId: string) => {
   const inventory = await getLowStockInventory(companyId);
 
   return inventory.map((item) => {
-    let stockStatus:
-      | "OUT_OF_STOCK"
-      | "CRITICAL"
-      | "LOW";
+    let stockStatus: "OUT_OF_STOCK" | "CRITICAL" | "LOW";
 
     if (item.quantity === 0) {
       stockStatus = "OUT_OF_STOCK";
@@ -75,9 +50,6 @@ export const getLowStockItems = async (
       stockStatus = "LOW";
     }
 
-    return {
-      ...item,
-      stockStatus,
-    };
+    return { ...item, stockStatus };
   });
 };
