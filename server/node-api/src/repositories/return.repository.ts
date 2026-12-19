@@ -676,24 +676,30 @@ export const receiveReturn = async (
     const receivingCompleted = updatedItems.every(
       (item) => item.receivedQuantity >= item.pickedUpQuantity,
     );
+    const inspectionCompleted = receivingCompleted && updatedItems.every(
+      (item) => item.inspectedQuantity >= item.receivedQuantity,
+    );
+    const nextStatus = inspectionCompleted ? "INSPECTED" : "RECEIVED";
 
     if (receivingCompleted) {
       await tx.returnRequest.update({
         where: { id: returnId },
         data: {
-          status: "RECEIVED",
+          status: nextStatus,
           destinationWarehouseId: destinationWarehouse.id,
           receivedAt: new Date(),
+          ...(inspectionCompleted ? { inspectedAt: new Date() } : {}),
         },
       });
-
       await tx.returnStatusHistory.create({
         data: {
           returnRequestId: returnId,
           previousStatus: "IN_TRANSIT",
-          newStatus: "RECEIVED",
+          newStatus: nextStatus,
           changedBy: userId,
-          remarks: data.remarks ?? "All picked-up medicines have been received",
+          remarks: data.remarks ?? (inspectionCompleted
+            ? "All picked-up medicines received and inspected"
+            : "All picked-up medicines have been received"),
         },
       });
     } else {
