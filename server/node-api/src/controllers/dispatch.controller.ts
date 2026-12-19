@@ -482,6 +482,7 @@ export const updateDispatchStatusController =
         "Dispatched order can only be DELIVERED or CANCELLED",
 
         "Invalid dispatch status transition",
+        "Dispatch has already been delivered or its status has changed",
       ];
 
 
