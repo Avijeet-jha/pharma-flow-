@@ -89,85 +89,70 @@
         );
       }
 
-      const saleItems = [];
+      // Combine repeated lines for the same batch before checking stock.
+      const requestedByBatch = new Map<string, number>();
 
-      let calculatedTotal = 0;
-
-      // 3. Validate every sale item
       for (const item of data.items) {
         if (!item.batchId) {
-          throw new Error(
-            "Batch ID is required for every sale item"
-          );
+          throw new Error("Batch ID is required for every sale item");
+        }
+        if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+          throw new Error("Sale quantity must be a positive whole number");
+        }
+        if (!Number.isFinite(item.unitPrice) || item.unitPrice < 0) {
+          throw new Error("Unit price cannot be negative");
         }
 
-        if (item.quantity <= 0) {
-          throw new Error(
-            "Sale quantity must be greater than zero"
-          );
-        }
+        requestedByBatch.set(
+          item.batchId,
+          (requestedByBatch.get(item.batchId) ?? 0) + item.quantity,
+        );
+      }
 
-        if (item.unitPrice < 0) {
-          throw new Error(
-            "Unit price cannot be negative"
-          );
-        }
+      const saleItems = [];
+      let calculatedTotal = 0;
 
-        // Find inventory for this warehouse + batch
-        const inventory =
-          await tx.inventory.findUnique({
-            where: {
-              warehouseId_batchId: {
-                warehouseId:
-                  data.warehouseId,
-                batchId: item.batchId,
-              },
+      for (const [batchId, quantity] of requestedByBatch) {
+        const inventory = await tx.inventory.findUnique({
+          where: {
+            warehouseId_batchId: {
+              warehouseId: data.warehouseId,
+              batchId,
             },
-            include: {
-              batch: {
-                include: {
-                  medicine: true,
-                },
-              },
+          },
+          include: {
+            batch: {
+              include: { medicine: true },
             },
-          });
+          },
+        });
 
         if (!inventory) {
+          throw new Error(`Inventory not found for batch ${batchId}`);
+        }
+
+        if (inventory.batch.medicine.companyId !== data.companyId) {
+          throw new Error(`Batch ${batchId} does not belong to this company`);
+        }
+
+        if (inventory.quantity < quantity) {
           throw new Error(
-            `Inventory not found for batch ${item.batchId}`
+            `Insufficient inventory for batch ${inventory.batch.batchNumber}. Available: ${inventory.quantity}, requested: ${quantity}`,
           );
         }
 
-        // 4. Verify medicine belongs to company
-        if (
-          inventory.batch.medicine.companyId !==
-          data.companyId
-        ) {
-          throw new Error(
-            `Batch ${item.batchId} does not belong to this company`
-          );
-        }
-
-        // 5. Check available stock
-        if (
-          inventory.quantity <
-          item.quantity
-        ) {
-          throw new Error(
-            `Insufficient inventory for batch ${inventory.batch.batchNumber}. Available: ${inventory.quantity}, requested: ${item.quantity}`
-          );
-        }
-
-        const itemTotal =
-          item.quantity *
-          item.unitPrice;
+        const matchingLines = data.items.filter((item) => item.batchId === batchId);
+        const itemTotal = matchingLines.reduce(
+          (total, item) => total + item.quantity * item.unitPrice,
+          0,
+        );
 
         calculatedTotal += itemTotal;
 
         saleItems.push({
-          batchId: item.batchId,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
+          batchId,
+          quantity,
+          unitPrice: itemTotal / quantity,
           totalPrice: itemTotal,
           inventoryId: inventory.id,
         });
@@ -228,24 +213,24 @@
 
       // 7. Deduct inventory and create SALE transactions
       for (const item of saleItems) {
-        const inventory =
-          await tx.inventory.update({
-            where: {
-              id: item.inventoryId,
-            },
+        const stockUpdate = await tx.inventory.updateMany({
+          where: {
+            id: item.inventoryId,
+            quantity: { gte: item.quantity },
+          },
+          data: {
+            quantity: { decrement: item.quantity },
+          },
+        });
 
-            data: {
-              quantity: {
-                decrement:
-                  item.quantity,
-              },
-            },
-          });
+        if (stockUpdate.count !== 1) {
+          throw new Error("Insufficient inventory. Stock may have changed; please try again.");
+        }
 
         await tx.inventoryTransaction.create({
           data: {
             inventoryId:
-              inventory.id,
+              item.inventoryId,
 
             type: "SALE",
 
@@ -262,5 +247,7 @@
       }
 
       return sale;
+    }, {
+      isolationLevel: "Serializable",
     });
   };
