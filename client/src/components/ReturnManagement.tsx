@@ -214,7 +214,7 @@ function ReturnManagement() {
   const submitPickup = () => {
     if (!activeReturn) return;
     const items = activeReturn.items
-      .map(item => ({ returnItemId: item.id, pickedUpQuantity: Number(numbers[item.id] ?? item.approvedQuantity) }))
+      .map(item => ({ returnItemId: item.id, pickedUpQuantity: Number(numbers[item.id] ?? Math.max(0, item.approvedQuantity - item.pickedUpQuantity - item.cancelledQuantity)) }))
       .filter(item => item.pickedUpQuantity > 0);
     void runAction(() => confirmReturnPickup(activeReturn.id, items), "Pickup confirmation submitted.");
   };
