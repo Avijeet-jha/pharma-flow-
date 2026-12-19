@@ -148,7 +148,7 @@ function ReturnManagement() {
     setResolutionAmount("");
     setResolutionReference("");
     setResolutionNotes("");
-    setDestinationWarehouseId(warehouses[0]?.id || "");
+    setDestinationWarehouseId(record.destinationWarehouseId || warehouses[0]?.id || "");
     setError("");
   };
 
