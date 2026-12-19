@@ -414,6 +414,8 @@ export const reviewReturnRequest = async (
       where: { id: returnId },
       include: returnDetails,
     });
+  }, {
+    isolationLevel: "Serializable",
   });
 };
 
@@ -570,6 +572,8 @@ export const confirmReturnPickup = async (
       where: { id: returnId },
       include: returnDetails,
     });
+  }, {
+    isolationLevel: "Serializable",
   });
 };
 
@@ -724,6 +728,8 @@ export const receiveReturn = async (
       where: { id: returnId },
       include: returnDetails,
     });
+  }, {
+    isolationLevel: "Serializable",
   });
 };
 
@@ -914,6 +920,8 @@ export const inspectReturn = async (
       where: { id: returnId },
       include: returnDetails,
     });
+  }, {
+    isolationLevel: "Serializable",
   });
 };
 
@@ -1082,6 +1090,8 @@ export const completeReturn = async (
       where: { id: returnId },
       include: returnDetails,
     });
+  }, {
+    isolationLevel: "Serializable",
   });
 };
 
@@ -1137,5 +1147,7 @@ export const cancelReturn = async (
       where: { id: returnId },
       include: returnDetails,
     });
+  }, {
+    isolationLevel: "Serializable",
   });
 };
