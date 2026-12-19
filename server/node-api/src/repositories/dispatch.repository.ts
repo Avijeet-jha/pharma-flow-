@@ -842,11 +842,28 @@ export const updateDispatchStatus = async (
      * =====================================================
      * 9. MARK DELIVERED
      *
-     * Buyer inventory increases here.
+     * Atomically claim the DISPATCHED -> DELIVERED transition
+     * before changing inventory. This prevents two concurrent
+     * delivery requests from adding the same stock twice.
      * =====================================================
      */
 
     if (status === "DELIVERED") {
+      const deliveryClaim = await tx.dispatch.updateMany({
+        where: {
+          id: dispatchId,
+          status: "DISPATCHED",
+        },
+        data: {
+          status: "DELIVERED",
+          deliveredAt: new Date(),
+        },
+      });
+
+      if (deliveryClaim.count !== 1) {
+        throw new Error("Dispatch has already been delivered or its status has changed");
+      }
+
       for (const item of dispatch.items) {
         /*
          * Find destination inventory.
@@ -918,27 +935,17 @@ export const updateDispatchStatus = async (
       }
 
       /*
-       * Update dispatch.
+       * Fetch the dispatch after the guarded status transition.
        */
 
-      const updatedDispatch = await tx.dispatch.update({
+      const updatedDispatch = await tx.dispatch.findUniqueOrThrow({
         where: {
           id: dispatchId,
         },
-
-        data: {
-          status: "DELIVERED",
-
-          deliveredAt: new Date(),
-        },
-
         include: {
           purchaseOrder: true,
-
           sourceWarehouse: true,
-
           destinationWarehouse: true,
-
           items: {
             include: {
               batch: {
