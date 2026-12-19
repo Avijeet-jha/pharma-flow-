@@ -40,7 +40,7 @@ router.patch("/:returnId/receive", authenticate, requireCompany, receiveReturnCo
 // Seller: Inspect returned medicines
 router.patch("/:returnId/inspect", authenticate, requireCompany, inspectReturnController);
 
-// Seller: Process refund, credit note, or replacement
+// Seller: Record refund or credit note financial resolution
 router.patch("/:returnId/resolve", authenticate, requireCompany, resolveReturnController);
 
 // Complete the return
