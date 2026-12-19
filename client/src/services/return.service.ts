@@ -28,7 +28,9 @@ export type ReturnItem = {
   approvedQuantity: number;
   pickupDeadline?: string | null;
   pickedUpQuantity: number;
+  cancelledQuantity: number;
   receivedQuantity: number;
+  inspectedQuantity: number;
   acceptedQuantity: number;
   defectiveQuantity: number;
   expiredQuantity: number;
