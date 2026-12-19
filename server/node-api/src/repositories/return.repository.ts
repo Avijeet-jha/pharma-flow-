@@ -291,6 +291,8 @@ export const createReturnRequest = async (
     });
 
     return returnRequest;
+  }, {
+    isolationLevel: "Serializable",
   });
 };
 
@@ -323,8 +325,8 @@ export const reviewReturnRequest = async (
       throw new Error("Only requested returns can be reviewed");
     }
 
-    if (!Array.isArray(data.items) || data.items.length === 0) {
-      throw new Error("Review at least one return item");
+    if (!Array.isArray(data.items) || data.items.length !== returnRequest.items.length) {
+      throw new Error("Seller must review every item in the return request");
     }
 
     const submittedIds = new Set<string>();
@@ -444,7 +446,7 @@ export const confirmReturnPickup = async (
     }
 
     if (returnRequest.status !== "APPROVED") {
-      throw new Error("Only approved returns can be picked up");
+      throw new Error("Pickup is allowed only while the return is approved");
     }
 
     if (!returnRequest.sourceWarehouseId) {
@@ -456,8 +458,13 @@ export const confirmReturnPickup = async (
     }
 
     let totalPickedUp = 0;
+    const submittedPickupIds = new Set<string>();
 
     for (const pickupItem of items) {
+      if (submittedPickupIds.has(pickupItem.returnItemId)) {
+        throw new Error("Duplicate return item in pickup");
+      }
+      submittedPickupIds.add(pickupItem.returnItemId);
       const item = returnRequest.items.find(
         (entry) => entry.id === pickupItem.returnItemId,
       );
@@ -490,14 +497,19 @@ export const confirmReturnPickup = async (
         );
       }
 
-      await tx.inventory.update({
-        where: { id: inventory.id },
+      const stockUpdate = await tx.inventory.updateMany({
+        where: {
+          id: inventory.id,
+          quantity: { gte: pickupItem.pickedUpQuantity },
+        },
         data: {
-          quantity: {
-            decrement: pickupItem.pickedUpQuantity,
-          },
+          quantity: { decrement: pickupItem.pickedUpQuantity },
         },
       });
+
+      if (stockUpdate.count !== 1) {
+        throw new Error(`Insufficient buyer inventory for batch ${item.batchId}`);
+      }
 
       await tx.inventoryTransaction.create({
         data: {
@@ -526,24 +538,33 @@ export const confirmReturnPickup = async (
       throw new Error("No return items were picked up");
     }
 
-    await tx.returnRequest.update({
-      where: { id: returnId },
-      data: {
-        status: "IN_TRANSIT",
-        pickupConfirmedAt: new Date(),
-        dispatchedAt: new Date(),
-      },
+    const updatedItems = await tx.returnItem.findMany({
+      where: { returnRequestId: returnId },
     });
+    const pickupCompleted = updatedItems.every(
+      (item) => item.pickedUpQuantity >= item.approvedQuantity,
+    );
 
-    await tx.returnStatusHistory.create({
-      data: {
-        returnRequestId: returnId,
-        previousStatus: "APPROVED",
-        newStatus: "IN_TRANSIT",
-        changedBy: userId,
-        remarks: "Buyer confirmed medicine pickup",
-      },
-    });
+    if (pickupCompleted) {
+      await tx.returnRequest.update({
+        where: { id: returnId },
+        data: {
+          status: "IN_TRANSIT",
+          pickupConfirmedAt: new Date(),
+          dispatchedAt: new Date(),
+        },
+      });
+
+      await tx.returnStatusHistory.create({
+        data: {
+          returnRequestId: returnId,
+          previousStatus: "APPROVED",
+          newStatus: "IN_TRANSIT",
+          changedBy: userId,
+          remarks: "All approved return quantities have been picked up",
+        },
+      });
+    }
 
     return tx.returnRequest.findUnique({
       where: { id: returnId },
@@ -598,7 +619,14 @@ export const receiveReturn = async (
       throw new Error("Received item details are required");
     }
 
+    const submittedReceiveIds = new Set<string>();
+
     for (const receivedItem of data.items) {
+      if (submittedReceiveIds.has(receivedItem.returnItemId)) {
+        throw new Error("Duplicate return item in receiving");
+      }
+      submittedReceiveIds.add(receivedItem.returnItemId);
+
       const item = returnRequest.items.find(
         (entry) => entry.id === receivedItem.returnItemId,
       );
@@ -659,24 +687,38 @@ export const receiveReturn = async (
       });
     }
 
-    await tx.returnRequest.update({
-      where: { id: returnId },
-      data: {
-        status: "RECEIVED",
-        destinationWarehouseId: destinationWarehouse.id,
-        receivedAt: new Date(),
-      },
+    const updatedItems = await tx.returnItem.findMany({
+      where: { returnRequestId: returnId },
     });
+    const receivingCompleted = updatedItems.every(
+      (item) => item.receivedQuantity >= item.pickedUpQuantity,
+    );
 
-    await tx.returnStatusHistory.create({
-      data: {
-        returnRequestId: returnId,
-        previousStatus: "IN_TRANSIT",
-        newStatus: "RECEIVED",
-        changedBy: userId,
-        remarks: data.remarks ?? "Seller received returned medicines",
-      },
-    });
+    if (receivingCompleted) {
+      await tx.returnRequest.update({
+        where: { id: returnId },
+        data: {
+          status: "RECEIVED",
+          destinationWarehouseId: destinationWarehouse.id,
+          receivedAt: new Date(),
+        },
+      });
+
+      await tx.returnStatusHistory.create({
+        data: {
+          returnRequestId: returnId,
+          previousStatus: "IN_TRANSIT",
+          newStatus: "RECEIVED",
+          changedBy: userId,
+          remarks: data.remarks ?? "All picked-up medicines have been received",
+        },
+      });
+    } else {
+      await tx.returnRequest.update({
+        where: { id: returnId },
+        data: { destinationWarehouseId: destinationWarehouse.id },
+      });
+    }
 
     return tx.returnRequest.findUnique({
       where: { id: returnId },
@@ -722,13 +764,24 @@ export const inspectReturn = async (
       throw new Error("Inspection item details are required");
     }
 
+    const submittedInspectionIds = new Set<string>();
+
     for (const inspection of data.items) {
+      if (submittedInspectionIds.has(inspection.returnItemId)) {
+        throw new Error("Duplicate return item in inspection");
+      }
+      submittedInspectionIds.add(inspection.returnItemId);
+
       const item = returnRequest.items.find(
         (entry) => entry.id === inspection.returnItemId,
       );
 
       if (!item) {
         throw new Error("Return item does not belong to this request");
+      }
+
+      if (item.inspectionStatus === "INSPECTED") {
+        throw new Error("This return item has already been inspected");
       }
 
       const quantities = [
@@ -828,23 +881,34 @@ export const inspectReturn = async (
       }
     }
 
-    await tx.returnRequest.update({
-      where: { id: returnId },
-      data: {
-        status: "INSPECTED",
-        inspectedAt: new Date(),
-      },
+    const updatedItems = await tx.returnItem.findMany({
+      where: { returnRequestId: returnId },
     });
+    const inspectionCompleted = updatedItems.every(
+      (item) =>
+        item.receivedQuantity === 0 ||
+        item.inspectionStatus === "INSPECTED",
+    );
 
-    await tx.returnStatusHistory.create({
-      data: {
-        returnRequestId: returnId,
-        previousStatus: "RECEIVED",
-        newStatus: "INSPECTED",
-        changedBy: userId,
-        remarks: data.remarks ?? "Seller completed return inspection",
-      },
-    });
+    if (inspectionCompleted) {
+      await tx.returnRequest.update({
+        where: { id: returnId },
+        data: {
+          status: "INSPECTED",
+          inspectedAt: new Date(),
+        },
+      });
+
+      await tx.returnStatusHistory.create({
+        data: {
+          returnRequestId: returnId,
+          previousStatus: "RECEIVED",
+          newStatus: "INSPECTED",
+          changedBy: userId,
+          remarks: data.remarks ?? "All received return items have been inspected",
+        },
+      });
+    }
 
     return tx.returnRequest.findUnique({
       where: { id: returnId },
@@ -881,7 +945,14 @@ export const resolveReturn = async (
     }
 
     if (returnRequest.status !== "INSPECTED") {
-      throw new Error("Only inspected returns can be resolved");
+      throw new Error("Only fully inspected returns can be resolved");
+    }
+
+    const existingResolution = await tx.returnResolution.findUnique({
+      where: { returnRequestId: returnId },
+    });
+    if (existingResolution) {
+      throw new Error("A resolution has already been recorded for this return");
     }
 
     if (
@@ -889,6 +960,40 @@ export const resolveReturn = async (
       (!Number.isFinite(data.amount) || data.amount < 0)
     ) {
       throw new Error("Resolution amount must be zero or greater");
+    }
+
+    if (data.amount !== undefined && data.type !== "REPLACEMENT") {
+      const returnWithOrder = await tx.returnRequest.findUnique({
+        where: { id: returnId },
+        include: {
+          items: { include: { batch: true } },
+          dispatch: { include: { purchaseOrder: { include: { items: true } } } },
+        },
+      });
+
+      if (!returnWithOrder) {
+        throw new Error("Return request not found");
+      }
+
+      let maximumAmount = 0;
+      for (const item of returnWithOrder.items) {
+        if (item.acceptedQuantity <= 0) continue;
+        const orderItem = returnWithOrder.dispatch.purchaseOrder.items.find(
+          (entry) =>
+            entry.batchId === item.batchId ||
+            (entry.medicineId && entry.medicineId === item.batch.medicineId),
+        );
+        if (!orderItem) {
+          throw new Error("Cannot validate resolution amount because the original item price is missing");
+        }
+        maximumAmount += item.acceptedQuantity * Number(orderItem.unitPrice);
+      }
+
+      if (data.amount > maximumAmount) {
+        throw new Error(
+          `Resolution amount cannot exceed the accepted returned goods value (${maximumAmount.toFixed(2)})`,
+        );
+      }
     }
 
     await tx.returnResolution.create({
@@ -925,6 +1030,8 @@ export const resolveReturn = async (
       where: { id: returnId },
       include: returnDetails,
     });
+  }, {
+    isolationLevel: "Serializable",
   });
 };
 
