@@ -461,10 +461,7 @@ export default function DispatchManagement() {
               <span className="rounded-full bg-purple-100 px-3 py-1 text-xs font-bold uppercase tracking-wider text-purple-700">
                 Logistics Hub
               </span>
-            </div>
-            <p className="mt-1 text-sm text-slate-500">
-              Track multi-batch pharmaceutical shipments, warehouse deductions on dispatch, and destination additions on delivery.
-            </p>
+            </div>  
           </div>
 
           {isPharma && (

@@ -973,7 +973,7 @@ export default function PurchaseOrderManagement() {
                 className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider ${isPharma ? "bg-purple-100 text-purple-700" : "bg-blue-100 text-blue-700"
                   }`}
               >
-                {isPharma ? "Pharma Supplier Center" : "Wholesale Buyer Center"}
+                {isPharma ? "" : "Wholesale Buyer Center"}
               </span>
             </div>
             
