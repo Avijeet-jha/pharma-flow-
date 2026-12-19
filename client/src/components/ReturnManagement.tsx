@@ -232,13 +232,14 @@ function ReturnManagement() {
   const submitInspection = () => {
     if (!activeReturn) return;
     const items = activeReturn.items.map(item => {
-      const accepted = Number(numbers[`${item.id}:accepted`] ?? item.receivedQuantity);
+      const remaining = Math.max(0, item.receivedQuantity - item.inspectedQuantity);
+      const accepted = Number(numbers[`${item.id}:accepted`] ?? remaining);
       const defective = Number(numbers[`${item.id}:defective`] ?? 0);
       const expired = Number(numbers[`${item.id}:expired`] ?? 0);
       const quarantined = Number(numbers[`${item.id}:quarantined`] ?? 0);
       return { returnItemId: item.id, acceptedQuantity: accepted, defectiveQuantity: defective,
         expiredQuantity: expired, quarantinedQuantity: quarantined, notes: remarks.trim() || undefined };
-    });
+    }).filter(item => item.acceptedQuantity + item.defectiveQuantity + item.expiredQuantity + item.quarantinedQuantity > 0);
     void runAction(() => inspectReturn(activeReturn.id, { items, remarks: remarks.trim() || undefined }),
       "Inspection completed.");
   };
@@ -272,31 +273,24 @@ function ReturnManagement() {
     selectedDispatch?.items.find(item => item.batchId === batchId);
 
   const getRemainingReturnable = (dispatchId: string, batchId: string) => {
-    const dispatchItem = dispatches
-      .find(dispatch => dispatch.id === dispatchId)
-      ?.items.find(item => item.batchId === batchId);
-    if (!dispatchItem) return 0;
-
-    const alreadyRequested = returns
-      .filter(record =>
-        record.dispatchId === dispatchId &&
-        !["CANCELLED", "REJECTED"].includes(record.status)
-      )
-      .reduce((total, record) => {
-        const reserved = record.items
-          .filter(item => item.batchId === batchId)
-          .reduce(
-            (sum, item) => sum + (
-              record.status === "REQUESTED"
-                ? item.quantity
-                : item.approvedQuantity
-            ),
-            0
-          );
-        return total + reserved;
-      }, 0);
-
-    return Math.max(0, dispatchItem.quantity - alreadyRequested);
+    const selected = dispatches.find(dispatch => dispatch.id === dispatchId);
+    if (!selected?.purchaseOrder) return 0;
+    const deliveredQuantity = dispatches
+      .filter(dispatch => dispatch.status === "DELIVERED" && dispatch.purchaseOrder?.id === selected.purchaseOrder?.id)
+      .reduce((sum, dispatch) => sum + dispatch.items
+        .filter(item => item.batchId === batchId)
+        .reduce((lineTotal, item) => lineTotal + item.quantity, 0), 0);
+    const reserved = returns
+      .filter(record => record.dispatch?.purchaseOrder?.id === selected.purchaseOrder?.id && record.status !== "REJECTED")
+      .reduce((sum, record) => sum + record.items
+        .filter(item => item.batchId === batchId)
+        .reduce((lineTotal, item) => {
+          if (record.status === "CANCELLED") return lineTotal + item.pickedUpQuantity;
+          if (record.status === "REQUESTED") return lineTotal + item.quantity;
+          if (record.status === "APPROVED") return lineTotal + Math.max(0, item.approvedQuantity - item.cancelledQuantity);
+          return lineTotal + item.pickedUpQuantity;
+        }, 0), 0);
+    return Math.max(0, deliveredQuantity - reserved);
   };
 
   return (
@@ -531,8 +525,8 @@ function ReturnManagement() {
               <h3 className="mb-2 text-sm font-bold text-slate-800">Medicine items</h3>
               <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="w-full min-w-[650px] text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500"><tr><th className="px-3 py-2.5">Medicine / Batch</th><th className="px-3 py-2.5">Requested</th><th className="px-3 py-2.5">Approved</th><th className="px-3 py-2.5">Picked up</th><th className="px-3 py-2.5">Received</th><th className="px-3 py-2.5">Reason</th></tr></thead>
-                  <tbody className="divide-y divide-slate-100">{activeReturn.items.map(item => <tr key={item.id}><td className="px-3 py-3"><p className="font-semibold text-slate-800">{medicineName(item)}</p><p className="text-slate-500">{item.batch?.batchNumber || item.batchId}</p></td><td className="px-3 py-3">{item.quantity}</td><td className="px-3 py-3">{item.approvedQuantity}</td><td className="px-3 py-3">{item.pickedUpQuantity}</td><td className="px-3 py-3">{item.receivedQuantity}</td><td className="px-3 py-3">{reasonLabels[item.reason]}</td></tr>)}</tbody>
+                  <thead className="bg-slate-50 text-slate-500"><tr><th className="px-3 py-2.5">Medicine / Batch</th><th className="px-3 py-2.5">Requested</th><th className="px-3 py-2.5">Approved</th><th className="px-3 py-2.5">Picked up</th><th className="px-3 py-2.5">Received</th><th className="px-3 py-2.5">Cancelled</th><th className="px-3 py-2.5">Inspected</th><th className="px-3 py-2.5">Reason</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">{activeReturn.items.map(item => <tr key={item.id}><td className="px-3 py-3"><p className="font-semibold text-slate-800">{medicineName(item)}</p><p className="text-slate-500">{item.batch?.batchNumber || item.batchId}</p></td><td className="px-3 py-3">{item.quantity}</td><td className="px-3 py-3">{item.approvedQuantity}</td><td className="px-3 py-3">{item.pickedUpQuantity}</td><td className="px-3 py-3">{item.receivedQuantity}</td><td className="px-3 py-3">{item.cancelledQuantity}</td><td className="px-3 py-3">{item.inspectedQuantity}</td><td className="px-3 py-3">{reasonLabels[item.reason]}</td></tr>)}</tbody>
                 </table>
               </div>
             </div>
@@ -554,7 +548,7 @@ function ReturnManagement() {
             {isBuyer(activeReturn) && activeReturn.status === "APPROVED" && (
               <ActionPanel title="Confirm pickup — Buyer">
                 <p className="text-xs text-slate-500">Enter quantities handed over to the transporter. Buyer inventory is deducted when pickup is confirmed.</p>
-                {activeReturn.items.filter(item => item.approvedQuantity > item.pickedUpQuantity).map(item => <NumberField key={item.id} label={`${medicineName(item)} · remaining approved: ${item.approvedQuantity - item.pickedUpQuantity}`} value={numbers[item.id] ?? String(item.approvedQuantity - item.pickedUpQuantity)} onChange={v => updateNumber(item.id, v)} max={item.approvedQuantity - item.pickedUpQuantity} />)}
+                {activeReturn.items.filter(item => item.approvedQuantity > item.pickedUpQuantity + item.cancelledQuantity).map(item => <NumberField key={item.id} label={`${medicineName(item)} · remaining approved: ${item.approvedQuantity - item.pickedUpQuantity - item.cancelledQuantity}`} value={numbers[item.id] ?? String(item.approvedQuantity - item.pickedUpQuantity - item.cancelledQuantity)} onChange={v => updateNumber(item.id, v)} max={item.approvedQuantity - item.pickedUpQuantity - item.cancelledQuantity} />)}
                 <ActionButton busy={actionBusy} onClick={submitPickup}>Confirm Pickup</ActionButton>
               </ActionPanel>
             )}
@@ -569,10 +563,10 @@ function ReturnManagement() {
               </ActionPanel>
             )}
 
-            {isSeller(activeReturn) && activeReturn.status === "RECEIVED" && (
+            {isSeller(activeReturn) && ["RECEIVED", "IN_TRANSIT"].includes(activeReturn.status) && activeReturn.items.some(item => item.receivedQuantity > item.inspectedQuantity) && (
               <ActionPanel title="Inspect returned medicines — Seller">
-                <p className="text-xs text-slate-500">For each item, the four inspection quantities must add up exactly to the received quantity.</p>
-                {activeReturn.items.map(item => <div key={item.id} className="space-y-2 rounded-lg border border-slate-200 p-3"><p className="text-sm font-semibold">{medicineName(item)} · Received: {item.receivedQuantity}</p><div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{(["accepted", "defective", "expired", "quarantined"] as const).map((kind, i) => { const key = `${item.id}:${kind}`; const defaults = [item.receivedQuantity, 0, 0, 0]; return <div key={kind}><label className="text-[11px] font-semibold capitalize text-slate-500">{kind}</label><input type="number" min="0" value={numbers[key] ?? String(defaults[i])} onChange={e => updateNumber(key, e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm" /></div>; })}</div></div>)}
+                <p className="text-xs text-slate-500">Inspect received quantities in stages. Each submission must account for the uninspected quantity shown for that item.</p>
+                {activeReturn.items.filter(item => item.receivedQuantity > item.inspectedQuantity).map(item => <div key={item.id} className="space-y-2 rounded-lg border border-slate-200 p-3"><p className="text-sm font-semibold">{medicineName(item)} · Received: {item.receivedQuantity} · Already inspected: {item.inspectedQuantity} · Remaining: {item.receivedQuantity - item.inspectedQuantity}</p><div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{(["accepted", "defective", "expired", "quarantined"] as const).map((kind, i) => { const key = `${item.id}:${kind}`; const remaining = item.receivedQuantity - item.inspectedQuantity; const defaults = [remaining, 0, 0, 0]; return <div key={kind}><label className="text-[11px] font-semibold capitalize text-slate-500">{kind}</label><input type="number" min="0" value={numbers[key] ?? String(defaults[i])} onChange={e => updateNumber(key, e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm" /></div>; })}</div></div>)}
                 <textarea rows={2} value={remarks} onChange={e => setRemarks(e.target.value)} placeholder="Inspection remarks" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
                 <ActionButton busy={actionBusy} onClick={submitInspection}>Save Inspection</ActionButton>
               </ActionPanel>
@@ -598,7 +592,7 @@ function ReturnManagement() {
             )}
 
             {isBuyer(activeReturn) && ["REQUESTED", "APPROVED"].includes(activeReturn.status) && (
-              <div className="flex justify-end border-t border-slate-100 pt-3"><button disabled={actionBusy} onClick={() => void runAction(() => cancelReturn(activeReturn.id, "Cancelled by buyer"), "Return cancelled.")} className="rounded-lg border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50">Cancel Return Request</button></div>
+              <div className="flex justify-end border-t border-slate-100 pt-3"><button disabled={actionBusy} onClick={() => void runAction(() => cancelReturn(activeReturn.id, "Cancelled by buyer"), "Return cancelled.")} className="rounded-lg border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50">Cancel Unpicked Balance</button></div>
             )}
           </div>
         </Modal>
