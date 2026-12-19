@@ -274,14 +274,22 @@ function ReturnManagement() {
 
   const getRemainingReturnable = (dispatchId: string, batchId: string) => {
     const selected = dispatches.find(dispatch => dispatch.id === dispatchId);
-    if (!selected?.purchaseOrder) return 0;
+    if (!selected?.purchaseOrder || !selected.destinationWarehouseId) return 0;
     const deliveredQuantity = dispatches
-      .filter(dispatch => dispatch.status === "DELIVERED" && dispatch.purchaseOrder?.id === selected.purchaseOrder?.id)
+      .filter(dispatch =>
+        dispatch.status === "DELIVERED" &&
+        dispatch.purchaseOrder?.id === selected.purchaseOrder?.id &&
+        dispatch.destinationWarehouseId === selected.destinationWarehouseId
+      )
       .reduce((sum, dispatch) => sum + dispatch.items
         .filter(item => item.batchId === batchId)
         .reduce((lineTotal, item) => lineTotal + item.quantity, 0), 0);
     const reserved = returns
-      .filter(record => record.dispatch?.purchaseOrder?.id === selected.purchaseOrder?.id && record.status !== "REJECTED")
+      .filter(record =>
+        record.dispatch?.purchaseOrder?.id === selected.purchaseOrder?.id &&
+        record.sourceWarehouseId === selected.destinationWarehouseId &&
+        record.status !== "REJECTED"
+      )
       .reduce((sum, record) => sum + record.items
         .filter(item => item.batchId === batchId)
         .reduce((lineTotal, item) => {
