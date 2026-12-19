@@ -4,40 +4,24 @@ import {
   getInventoryController,
   getInventoryItemController,
   createInventoryController,
-  updateInventoryController,
   adjustInventoryController,
   getLowStockController,
 } from "../controllers/inventory.controller";
 
 import {
   authenticate,
+  authorize,
   requireCompany,
 } from "../middlewares/auth.middleware";
 
 const router = Router();
 
-// Get all inventory for logged-in company
+// Company roles can view only their own inventory.
 router.get(
   "/",
   authenticate,
   requireCompany,
   getInventoryController
-);
-
-// Create inventory
-router.post(
-  "/",
-  authenticate,
-  requireCompany,
-  createInventoryController
-);
-
-// Adjust inventory
-router.patch(
-  "/adjust",
-  authenticate,
-  requireCompany,
-  adjustInventoryController
 );
 
 router.get(
@@ -47,7 +31,6 @@ router.get(
   getLowStockController
 );
 
-// Get one inventory item
 router.get(
   "/:id",
   authenticate,
@@ -55,12 +38,25 @@ router.get(
   getInventoryItemController
 );
 
-// Update inventory quantity
-router.put(
-  "/:id",
+// Manual stock additions and corrections are limited to company roles.
+// Super Admin remains read-only and cannot use these write endpoints.
+router.post(
+  "/",
   authenticate,
   requireCompany,
-  updateInventoryController
+  authorize("PHARMA", "WHOLESALER", "RETAILER"),
+  createInventoryController
 );
+
+router.patch(
+  "/adjust",
+  authenticate,
+  requireCompany,
+  authorize("PHARMA", "WHOLESALER", "RETAILER"),
+  adjustInventoryController
+);
+
+// Intentionally no PUT /:id route: direct quantity replacement bypassed
+// inventory transaction history. Use the audited /adjust endpoint instead.
 
 export default router;
