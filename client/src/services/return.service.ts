@@ -66,7 +66,7 @@ export type ReturnRequest = {
   receivedAt?: string | null;
   inspectedAt?: string | null;
   completedAt?: string | null;
-  resolutionType?: "REFUND" | "CREDIT_NOTE" | "REPLACEMENT" | null;
+  resolutionType?: "REFUND" | "CREDIT_NOTE" | null;
   resolutionNotes?: string | null;
   buyerCompany?: { id: string; companyName: string };
   sellerCompany?: { id: string; companyName: string };
@@ -86,7 +86,7 @@ export type ReturnRequest = {
     createdAt: string;
   }[];
   resolution?: {
-    type: "REFUND" | "CREDIT_NOTE" | "REPLACEMENT";
+    type: "REFUND" | "CREDIT_NOTE";
     amount?: number | null;
     referenceNumber?: string | null;
     notes?: string | null;
@@ -252,7 +252,7 @@ export async function inspectReturn(
 export async function resolveReturn(
   id: string,
   payload: {
-    type: "REFUND" | "CREDIT_NOTE" | "REPLACEMENT";
+    type: "REFUND" | "CREDIT_NOTE";
     amount?: number;
     referenceNumber?: string;
     notes?: string;
