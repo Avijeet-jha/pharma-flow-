@@ -218,47 +218,32 @@ export const createReturnRequest = async (
     }
 
     const requestedByBatch = new Map<string, number>();
-
     for (const item of data.items) {
-      if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
-        throw new Error("Return quantity must be a positive whole number");
-      }
-
-      requestedByBatch.set(
-        item.batchId,
-        (requestedByBatch.get(item.batchId) ?? 0) + item.quantity,
-      );
+      if (!Number.isInteger(item.quantity) || item.quantity <= 0) throw new Error("Return quantity must be a positive whole number");
+      requestedByBatch.set(item.batchId, (requestedByBatch.get(item.batchId) ?? 0) + item.quantity);
     }
 
+    const deliveredDispatches = await tx.dispatch.findMany({
+      where: { purchaseOrderId: dispatch.purchaseOrderId, status: "DELIVERED" },
+      include: { items: true },
+    });
+    const relatedReturns = await tx.returnRequest.findMany({
+      where: { dispatch: { purchaseOrderId: dispatch.purchaseOrderId }, status: { not: "REJECTED" } },
+      include: { items: true },
+    });
     for (const [batchId, requestedQuantity] of requestedByBatch) {
-      const dispatchItem = dispatch.items.find(
-        (item) => item.batchId === batchId,
-      );
-
-      if (!dispatchItem) {
-        throw new Error(
-          `Batch ${batchId} does not belong to this delivered dispatch`,
-        );
-      }
-
-      const alreadyReturned = dispatch.returns.reduce(
-        (total, returnRequest) => {
-          const returnedForBatch = returnRequest.items
-            .filter((item) => item.batchId === batchId)
-            .reduce((sum, item) => sum + item.quantity, 0);
-
-          return total + returnedForBatch;
-        },
-        0,
-      );
-
-      const remainingQuantity = dispatchItem.quantity - alreadyReturned;
-
-      if (requestedQuantity > remainingQuantity) {
-        throw new Error(
-          `Return quantity exceeds remaining delivered quantity for batch ${batchId}. Available: ${remainingQuantity}`,
-        );
-      }
+      const deliveredQuantity = deliveredDispatches.reduce((sum, row) =>
+        sum + row.items.filter((entry) => entry.batchId === batchId).reduce((v, entry) => v + entry.quantity, 0), 0);
+      const reservedQuantity = relatedReturns.reduce((sum, row) =>
+        sum + row.items.filter((entry) => entry.batchId === batchId).reduce((v, entry) => {
+          if (row.status === "CANCELLED") return v + entry.pickedUpQuantity;
+          if (row.status === "REQUESTED") return v + entry.quantity;
+          if (row.status === "APPROVED") return v + Math.max(0, entry.approvedQuantity - entry.cancelledQuantity);
+          return v + entry.pickedUpQuantity;
+        }, 0), 0);
+      const available = Math.max(0, deliveredQuantity - reservedQuantity);
+      if (requestedQuantity > available) throw new Error(
+        `Return quantity exceeds remaining delivered quantity for batch ${batchId} across this purchase order. Available: ${available}`);
     }
 
     const returnRequest = await tx.returnRequest.create({
@@ -544,7 +529,7 @@ export const confirmReturnPickup = async (
       where: { returnRequestId: returnId },
     });
     const pickupCompleted = updatedItems.every(
-      (item) => item.pickedUpQuantity >= item.approvedQuantity,
+      (item) => item.pickedUpQuantity + item.cancelledQuantity >= item.approvedQuantity,
     );
 
     if (pickupCompleted) {
@@ -758,8 +743,8 @@ export const inspectReturn = async (
       throw new Error("Return request not found for this seller");
     }
 
-    if (returnRequest.status !== "RECEIVED") {
-      throw new Error("Only received returns can be inspected");
+    if (returnRequest.status !== "RECEIVED" && returnRequest.status !== "IN_TRANSIT") {
+      throw new Error("Only received return quantities can be inspected");
     }
 
     if (!returnRequest.destinationWarehouseId) {
@@ -786,133 +771,63 @@ export const inspectReturn = async (
         throw new Error("Return item does not belong to this request");
       }
 
-      if (item.inspectionStatus === "INSPECTED") {
-        throw new Error("This return item has already been inspected");
-      }
-
-      const quantities = [
-        inspection.acceptedQuantity,
-        inspection.defectiveQuantity,
-        inspection.expiredQuantity,
-        inspection.quarantinedQuantity,
-      ];
-
-      if (
-        quantities.some(
-          (quantity) => !Number.isInteger(quantity) || quantity < 0,
-        )
-      ) {
-        throw new Error(
-          "Inspection quantities must be non-negative whole numbers",
-        );
-      }
-
+      const quantities = [inspection.acceptedQuantity, inspection.defectiveQuantity, inspection.expiredQuantity, inspection.quarantinedQuantity];
+      if (quantities.some((quantity) => !Number.isInteger(quantity) || quantity < 0)) throw new Error("Inspection quantities must be non-negative whole numbers");
       const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-
-      if (total !== item.receivedQuantity) {
-        throw new Error(
-          `Inspection quantities must total the received quantity (${item.receivedQuantity}) for item ${item.id}`,
-        );
-      }
+      const remaining = item.receivedQuantity - item.inspectedQuantity;
+      if (total <= 0 || total > remaining) throw new Error(`Inspection quantity must be positive and cannot exceed uninspected received quantity (${remaining}) for item ${item.id}`);
 
       const inventory = await tx.inventory.findUnique({
-        where: {
-          warehouseId_batchId: {
-            warehouseId: returnRequest.destinationWarehouseId,
-            batchId: item.batchId,
-          },
-        },
+        where: { warehouseId_batchId: { warehouseId: returnRequest.destinationWarehouseId!, batchId: item.batchId } },
       });
-
-      if (
-        !inventory ||
-        inventory.quarantineQuantity <
-          inspection.acceptedQuantity + inspection.defectiveQuantity
-      ) {
-        throw new Error(
-          `Quarantine inventory is inconsistent for batch ${item.batchId}`,
-        );
-      }
+      const quarantineRelease = inspection.acceptedQuantity + inspection.defectiveQuantity;
+      if (!inventory || inventory.quarantineQuantity < quarantineRelease) throw new Error(`Quarantine inventory is inconsistent for batch ${item.batchId}`);
 
       await tx.inventory.update({
         where: { id: inventory.id },
         data: {
-          quantity: {
-            increment: inspection.acceptedQuantity,
-          },
-          quarantineQuantity: {
-            decrement:
-              inspection.acceptedQuantity + inspection.defectiveQuantity,
-          },
-          defectiveQuantity: {
-            increment: inspection.defectiveQuantity,
-          },
+          quantity: { increment: inspection.acceptedQuantity },
+          quarantineQuantity: { decrement: quarantineRelease },
+          defectiveQuantity: { increment: inspection.defectiveQuantity },
         },
       });
-
+      const inspectedAfter = item.inspectedQuantity + total;
       await tx.returnItem.update({
         where: { id: item.id },
         data: {
-          acceptedQuantity: inspection.acceptedQuantity,
-          defectiveQuantity: inspection.defectiveQuantity,
-          expiredQuantity: inspection.expiredQuantity,
-          quarantinedQuantity: inspection.quarantinedQuantity,
-          inspectionStatus: "INSPECTED",
-          notes: inspection.notes ?? null,
+          inspectedQuantity: { increment: total },
+          acceptedQuantity: { increment: inspection.acceptedQuantity },
+          defectiveQuantity: { increment: inspection.defectiveQuantity },
+          expiredQuantity: { increment: inspection.expiredQuantity },
+          quarantinedQuantity: { increment: inspection.quarantinedQuantity },
+          inspectionStatus: inspectedAfter >= item.receivedQuantity ? "INSPECTED" : "PENDING",
+          notes: inspection.notes ?? item.notes,
         },
       });
-
-      if (inspection.acceptedQuantity > 0) {
-        await tx.inventoryTransaction.create({
-          data: {
-            inventoryId: inventory.id,
-            type: "RETURN",
-            quantity: inspection.acceptedQuantity,
-            referenceId: returnId,
-            notes: `Accepted return quantity added to sellable stock: ${returnRequest.returnNumber}`,
-          },
-        });
-      }
-
-      if (inspection.defectiveQuantity > 0) {
-        await tx.inventoryTransaction.create({
-          data: {
-            inventoryId: inventory.id,
-            type: "DAMAGE",
-            quantity: inspection.defectiveQuantity,
-            referenceId: returnId,
-            notes: `Defective returned medicines: ${returnRequest.returnNumber}`,
-          },
-        });
-      }
+      if (inspection.acceptedQuantity > 0) await tx.inventoryTransaction.create({
+        data: { inventoryId: inventory.id, type: "RETURN", quantity: inspection.acceptedQuantity, referenceId: returnId,
+          notes: `Accepted return quantity added to sellable stock: ${returnRequest.returnNumber}` },
+      });
+      if (inspection.defectiveQuantity > 0) await tx.inventoryTransaction.create({
+        data: { inventoryId: inventory.id, type: "DAMAGE", quantity: inspection.defectiveQuantity, referenceId: returnId,
+          notes: `Defective returned medicines: ${returnRequest.returnNumber}` },
+      });
     }
 
-    const updatedItems = await tx.returnItem.findMany({
-      where: { returnRequestId: returnId },
-    });
-    const inspectionCompleted = updatedItems.every(
-      (item) =>
-        item.receivedQuantity === 0 ||
-        item.inspectionStatus === "INSPECTED",
-    );
-
-    if (inspectionCompleted) {
-      await tx.returnRequest.update({
-        where: { id: returnId },
-        data: {
-          status: "INSPECTED",
-          inspectedAt: new Date(),
-        },
-      });
-
+    const updatedItems = await tx.returnItem.findMany({ where: { returnRequestId: returnId } });
+    const allReceived = updatedItems.every((item) => item.receivedQuantity >= item.pickedUpQuantity);
+    const allInspected = updatedItems.every((item) => item.inspectedQuantity >= item.receivedQuantity);
+    if (allReceived && allInspected) {
+      await tx.returnRequest.update({ where: { id: returnId }, data: { status: "INSPECTED", inspectedAt: new Date() } });
       await tx.returnStatusHistory.create({
-        data: {
-          returnRequestId: returnId,
-          previousStatus: "RECEIVED",
-          newStatus: "INSPECTED",
-          changedBy: userId,
-          remarks: data.remarks ?? "All received return items have been inspected",
-        },
+        data: { returnRequestId: returnId, previousStatus: returnRequest.status, newStatus: "INSPECTED",
+          changedBy: userId, remarks: data.remarks ?? "All received return quantities have been inspected" },
+      });
+    } else if (allReceived && returnRequest.status === "IN_TRANSIT") {
+      await tx.returnRequest.update({ where: { id: returnId }, data: { status: "RECEIVED", receivedAt: new Date() } });
+      await tx.returnStatusHistory.create({
+        data: { returnRequestId: returnId, previousStatus: "IN_TRANSIT", newStatus: "RECEIVED",
+          changedBy: userId, remarks: data.remarks ?? "All picked-up medicines received; inspection is in progress" },
       });
     }
 
@@ -1107,47 +1022,37 @@ export const cancelReturn = async (
 ) => {
   return prisma.$transaction(async (tx) => {
     const returnRequest = await tx.returnRequest.findFirst({
-      where: {
-        id: returnId,
-        buyerCompanyId: companyId,
-      },
+      where: { id: returnId, buyerCompanyId: companyId }, include: { items: true },
     });
-
-    if (!returnRequest) {
-      throw new Error("Return request not found for this buyer");
+    if (!returnRequest) throw new Error("Return request not found for this buyer");
+    if (returnRequest.status !== "REQUESTED" && returnRequest.status !== "APPROVED") {
+      throw new Error("Only requested or approved returns can cancel their unpicked quantities");
     }
-
-    if (
-      returnRequest.status !== "REQUESTED" &&
-      returnRequest.status !== "APPROVED"
-    ) {
-      throw new Error(
-        "A return can only be cancelled before pickup is confirmed",
-      );
+    let pickedUpTotal = 0;
+    for (const item of returnRequest.items) {
+      const cancellable = returnRequest.status === "REQUESTED"
+        ? item.quantity
+        : Math.max(0, item.approvedQuantity - item.pickedUpQuantity - item.cancelledQuantity);
+      if (cancellable > 0) await tx.returnItem.update({
+        where: { id: item.id }, data: { cancelledQuantity: { increment: cancellable } },
+      });
+      pickedUpTotal += item.pickedUpQuantity;
     }
-
-    await tx.returnRequest.update({
-      where: { id: returnId },
-      data: {
-        status: "CANCELLED",
-      },
-    });
-
-    await tx.returnStatusHistory.create({
-      data: {
-        returnRequestId: returnId,
-        previousStatus: returnRequest.status,
-        newStatus: "CANCELLED",
-        changedBy: userId,
-        remarks: remarks ?? "Buyer cancelled the return request",
-      },
-    });
-
-    return tx.returnRequest.findUnique({
-      where: { id: returnId },
-      include: returnDetails,
-    });
-  }, {
-    isolationLevel: "Serializable",
-  });
+    const updatedItems = await tx.returnItem.findMany({ where: { returnRequestId: returnId } });
+    const nonePicked = updatedItems.every((item) => item.pickedUpQuantity === 0);
+    const pickupSettled = updatedItems.every((item) =>
+      item.pickedUpQuantity + item.cancelledQuantity >= item.approvedQuantity);
+    const newStatus = nonePicked ? "CANCELLED" : pickupSettled ? "IN_TRANSIT" : "APPROVED";
+    if (newStatus !== returnRequest.status) {
+      await tx.returnRequest.update({
+        where: { id: returnId },
+        data: { status: newStatus, ...(newStatus === "IN_TRANSIT" ? { pickupConfirmedAt: new Date(), dispatchedAt: new Date() } : {}) },
+      });
+      await tx.returnStatusHistory.create({
+        data: { returnRequestId: returnId, previousStatus: returnRequest.status, newStatus, changedBy: userId,
+          remarks: remarks ?? (pickedUpTotal > 0 ? "Unpicked quantities cancelled; picked-up quantities remain active" : "Buyer cancelled the return request") },
+      });
+    }
+    return tx.returnRequest.findUnique({ where: { id: returnId }, include: returnDetails });
+  }, { isolationLevel: "Serializable" });
 };
