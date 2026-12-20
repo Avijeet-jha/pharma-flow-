@@ -258,10 +258,7 @@ function ReturnManagement() {
   const addDraftLine = () => {
     if (!selectedDispatch) return;
     const used = new Set(draftLines.map(line => line.batchId));
-    const next = selectedDispatch.items.find(item =>
-      !used.has(item.batchId) &&
-      getRemainingReturnable(selectedDispatch.id, item.batchId) > 0
-    );
+    const next = selectableBatchItems.find(item => !used.has(item.batchId));
     if (next) setDraftLines(previous => [...previous, {
       batchId: next.batchId, quantity: "", reason: "OTHER"
     }]);
@@ -312,6 +309,23 @@ function ReturnManagement() {
     return Math.max(0, deliveredQuantity - reserved);
   };
 
+  const selectableBatchItems = useMemo(() => {
+    if (!selectedDispatch?.purchaseOrder || !selectedDispatch.destinationWarehouseId) return [];
+    const batches = new Map<string, ReturnDispatch["items"][number]>();
+    dispatches
+      .filter(dispatch =>
+        dispatch.status === "DELIVERED" &&
+        dispatch.purchaseOrder?.id === selectedDispatch.purchaseOrder?.id &&
+        dispatch.destinationWarehouseId === selectedDispatch.destinationWarehouseId
+      )
+      .forEach(dispatch => dispatch.items.forEach(item => {
+        if (!batches.has(item.batchId)) batches.set(item.batchId, item);
+      }));
+    return Array.from(batches.values()).filter(item =>
+      getRemainingReturnable(selectedDispatch.id, item.batchId) > 0
+    );
+  }, [dispatches, selectedDispatch, returns]);
+
   if (showCreate) {
     return (
       <div className="min-h-full space-y-6 rounded-2xl bg-slate-50 p-4 sm:p-6">
@@ -329,12 +343,12 @@ function ReturnManagement() {
           {eligibleDispatches.length===0 && <p className="mt-2 text-sm text-amber-700">No eligible delivered dispatches are available for return.</p>}
           {selectedDispatch && <>
             <div className="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">Return source warehouse: <strong>{selectedDispatch.destinationWarehouse?.warehouseName||"Original receiving warehouse"}</strong></div>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-slate-900">Medicines to return</h2><p className="text-sm text-slate-500">Add medicines from this delivered dispatch.</p></div><button type="button" onClick={addDraftLine} disabled={draftLines.length>=selectedDispatch.items.filter(item=>getRemainingReturnable(selectedDispatch.id,item.batchId)>0).length} className="rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40">+ Add medicine</button></div>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-slate-900">Medicines to return</h2><p className="text-sm text-slate-500">Add medicines from this delivered dispatch.</p></div><button type="button" onClick={addDraftLine} disabled={draftLines.length>=selectableBatchItems.length} className="rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40">+ Add medicine</button></div>
             <div className="mt-3 max-h-[420px] overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200">
               <table className="w-full table-fixed text-left text-xs sm:text-sm">
                 <colgroup><col className="w-[36%]"/><col className="w-[12%]"/><col className="w-[13%]"/><col className="w-[24%]"/><col className="w-[15%]"/></colgroup>
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500"><tr><th className="px-2 py-3 sm:px-4">Medicine / Batch</th><th className="px-2 py-3 sm:px-4">Total Delivered</th><th className="px-2 py-3 sm:px-4">Available</th><th className="px-2 py-3 sm:px-4">Return Qty</th><th className="px-2 py-3 sm:px-4">Reason</th></tr></thead>
-                <tbody className="divide-y divide-slate-100">{draftLines.map((line,index)=>{const remaining=getRemainingReturnable(selectedDispatch.id,line.batchId);const used=new Set(draftLines.filter((_,i)=>i!==index).map(x=>x.batchId));return <tr key={index}><td className="break-words px-2 py-3 sm:px-4"><select value={line.batchId} onChange={e=>{const batchId=e.target.value;updateDraft(index,{batchId,quantity:""});}} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm">{selectedDispatch.items.map(item=><option key={item.id} value={item.batchId} disabled={used.has(item.batchId)||getRemainingReturnable(selectedDispatch.id,item.batchId)<=0}>{item.batch?.medicine?.medicineName||"Medicine"} {item.batch?.medicine?.strength||""} — {item.batch?.batchNumber||item.batchId.slice(0,8)}</option>)}</select></td><td className="px-2 py-3 sm:px-4">{getTotalDeliveredForPO(selectedDispatch.id,line.batchId)}</td><td className="px-2 py-3 font-semibold text-emerald-700 sm:px-4">{remaining}</td><td className="px-2 py-3 sm:px-4"><input type="number" min="1" max={remaining} value={line.quantity} onChange={e=>updateDraft(index,{quantity:e.target.value})} placeholder="Enter qty" className="w-full min-w-0 rounded-lg border border-slate-200 px-2 py-2"/></td><td className="px-2 py-3 sm:px-4"><div className="flex items-center gap-1"><select value={line.reason} onChange={e=>updateDraft(index,{reason:e.target.value as ReturnReason})} className="w-full min-w-0 rounded-lg border border-slate-200 px-1 py-2 text-xs sm:text-sm">{Object.entries(reasonLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><button type="button" onClick={()=>setDraftLines(previous=>previous.filter((_,i)=>i!==index))} aria-label="Remove medicine" className="shrink-0 px-1 font-bold text-rose-600">×</button></div></td></tr>;})}
+                <tbody className="divide-y divide-slate-100">{draftLines.map((line,index)=>{const remaining=getRemainingReturnable(selectedDispatch.id,line.batchId);const used=new Set(draftLines.filter((_,i)=>i!==index).map(x=>x.batchId));return <tr key={index}><td className="break-words px-2 py-3 sm:px-4"><select value={line.batchId} onChange={e=>{const batchId=e.target.value;updateDraft(index,{batchId,quantity:""});}} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm">{selectableBatchItems.map(item=><option key={item.id} value={item.batchId} disabled={used.has(item.batchId)}>{item.batch?.medicine?.medicineName||"Medicine"} {item.batch?.medicine?.strength||""} — {item.batch?.batchNumber||item.batchId.slice(0,8)}</option>)}</select></td><td className="px-2 py-3 sm:px-4">{getTotalDeliveredForPO(selectedDispatch.id,line.batchId)}</td><td className="px-2 py-3 font-semibold text-emerald-700 sm:px-4">{remaining}</td><td className="px-2 py-3 sm:px-4"><input type="number" min="1" max={remaining} value={line.quantity} onChange={e=>updateDraft(index,{quantity:e.target.value})} placeholder="Enter qty" className="w-full min-w-0 rounded-lg border border-slate-200 px-2 py-2"/></td><td className="px-2 py-3 sm:px-4"><div className="flex items-center gap-1"><select value={line.reason} onChange={e=>updateDraft(index,{reason:e.target.value as ReturnReason})} className="w-full min-w-0 rounded-lg border border-slate-200 px-1 py-2 text-xs sm:text-sm">{Object.entries(reasonLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><button type="button" onClick={()=>setDraftLines(previous=>previous.filter((_,i)=>i!==index))} aria-label="Remove medicine" className="shrink-0 px-1 font-bold text-rose-600">×</button></div></td></tr>;})}
                   {draftLines.length===0&&<tr><td colSpan={5} className="px-4 py-10 text-center text-slate-500">No medicines added. Click Add medicine to continue.</td></tr>}</tbody>
               </table>
             </div>
