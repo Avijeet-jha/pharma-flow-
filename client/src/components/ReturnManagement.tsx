@@ -60,6 +60,7 @@ function ReturnManagement() {
   const [success, setSuccess] = useState("");
 
   const [showCreate, setShowCreate] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [selectedDispatchId, setSelectedDispatchId] = useState("");
   const [draftLines, setDraftLines] = useState<DraftLine[]>([]);
   const [createNotes, setCreateNotes] = useState("");
@@ -263,7 +264,7 @@ function ReturnManagement() {
       getRemainingReturnable(selectedDispatch.id, item.batchId) > 0
     );
     if (next) setDraftLines(previous => [...previous, {
-      batchId: next.batchId, quantity: "1", reason: "OTHER", description: ""
+      batchId: next.batchId, quantity: "", reason: "OTHER", description: ""
     }]);
   };
 
@@ -404,7 +405,7 @@ function ReturnManagement() {
               <select value={selectedDispatchId} onChange={e => {
                 setSelectedDispatchId(e.target.value);
                 const found = eligibleDispatches.find(d => d.id === e.target.value);
-                setDraftLines(found?.items.slice(0, 1).map(item => ({ batchId: item.batchId, quantity: "1", reason: "OTHER", description: "" })) || []);
+                setDraftLines(found?.items.slice(0, 1).map(item => ({ batchId: item.batchId, quantity: "", reason: "OTHER", description: "" })) || []);
               }} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
                 <option value="">Select a delivered dispatch</option>
                 {eligibleDispatches.map(d => <option key={d.id} value={d.id}>{d.purchaseOrder?.orderNumber || d.id.slice(0, 8)} — {d.purchaseOrder?.sellerCompany?.companyName || "Supplier"} — {dateText(d.deliveredAt)}</option>)}
@@ -429,8 +430,9 @@ function ReturnManagement() {
                       + Add medicine
                     </button>
                   </div>
-                  <div className="max-h-[280px] overflow-auto rounded-xl border border-slate-200 overscroll-contain">
-                    <table className="w-full min-w-[820px] text-left text-xs">
+                  <div className="max-h-[280px] overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200 overscroll-contain">
+                    <table className="w-full table-fixed text-left text-xs">
+                      <colgroup><col className="w-[38%]" /><col className="w-[12%]" /><col className="w-[12%]" /><col className="w-[15%]" /><col className="w-[17%]" /><col className="w-[6%]" /></colgroup>
                       <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                         <tr>
                           <th className="px-3 py-3">Medicine / Batch</th>
@@ -438,7 +440,6 @@ function ReturnManagement() {
                           <th className="px-3 py-3">Available</th>
                           <th className="px-3 py-3">Return quantity</th>
                           <th className="px-3 py-3">Reason</th>
-                          <th className="px-3 py-3">Description</th>
                           <th className="px-3 py-3">Action</th>
                         </tr>
                       </thead>
@@ -471,7 +472,6 @@ function ReturnManagement() {
                                     );
                                   })}
                                 </select>
-                                <p className="mt-1 text-[11px] text-slate-500">{dispatchItem?.batch?.medicine?.dosageForm || ""}</p>
                               </td>
                               <td className="px-3 py-3 font-semibold text-slate-700">{dispatchItem?.quantity ?? "—"}</td>
                               <td className="px-3 py-3 font-semibold text-emerald-700">{remaining}</td>
@@ -488,12 +488,6 @@ function ReturnManagement() {
                                 </select>
                               </td>
                               <td className="px-3 py-3">
-                                <input value={line.description}
-                                  onChange={e => updateDraft(index, { description: e.target.value })}
-                                  placeholder="Optional details"
-                                  className="min-w-[140px] rounded-lg border border-slate-200 px-2 py-2" />
-                              </td>
-                              <td className="px-3 py-3">
                                 <button type="button"
                                   onClick={() => setDraftLines(previous => previous.filter((_, i) => i !== index))}
                                   className="text-xs font-semibold text-rose-600">Remove</button>
@@ -501,11 +495,15 @@ function ReturnManagement() {
                             </tr>
                           );
                         })}
-                        {draftLines.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-500">Add a medicine to start this return request.</td></tr>}
+                        {draftLines.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-slate-500">Add a medicine to start this return request.</td></tr>}
                       </tbody>
                     </table>
                   </div>
                   <p className="text-[11px] text-slate-500">Medicine and batch details are loaded from the selected delivered dispatch. Previously requested quantities are deducted from the available return quantity.</p>
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-bold text-slate-700">Item descriptions (optional)</h4>
+                    {draftLines.map((line, index) => { const item = getMedicineForBatch(line.batchId); return <div key={`${line.batchId}-${index}`} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3"><label className="mb-1.5 block text-xs font-semibold text-slate-700">{item?.batch?.medicine?.medicineName || "Medicine"} — Description</label><textarea rows={2} value={line.description} onChange={e => updateDraft(index, { description: e.target.value })} placeholder="Optional details about this medicine..." className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></div>; })}
+                  </div>
                 </div>
               </>
             )}
@@ -514,6 +512,15 @@ function ReturnManagement() {
           <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4">
             <button onClick={() => setShowCreate(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600">Cancel</button>
             <button disabled={creating || !selectedDispatch || !draftLines.length || draftLines.some(line => !Number.isInteger(Number(line.quantity)) || Number(line.quantity) <= 0 || Number(line.quantity) > getRemainingReturnable(selectedDispatch.id, line.batchId))} onClick={() => void submitCreate()} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{creating && <Loader2 size={15} className="animate-spin" />}Submit Return</button>
+          </div>
+        </Modal>
+      )}
+
+      {showCancelConfirm && activeReturn && (
+        <Modal title="Confirm return cancellation" onClose={() => setShowCancelConfirm(false)}>
+          <div className="space-y-4">
+            <div className="rounded-xl border border-rose-100 bg-rose-50 p-4"><p className="font-semibold text-rose-900">Cancel unpicked return quantities?</p><p className="mt-1 text-sm text-rose-800">Already picked-up quantities and their records will be preserved. Only the remaining unpicked balance will be cancelled.</p></div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3"><button onClick={() => setShowCancelConfirm(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600">Keep request</button><button disabled={actionBusy} onClick={() => { setShowCancelConfirm(false); void runAction(() => cancelReturn(activeReturn.id, "Cancelled by buyer"), "Unpicked return balance cancelled."); }} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50">Confirm cancellation</button></div>
           </div>
         </Modal>
       )}
@@ -601,7 +608,7 @@ function ReturnManagement() {
             )}
 
             {isBuyer(activeReturn) && ["REQUESTED", "APPROVED"].includes(activeReturn.status) && (
-              <div className="flex justify-end border-t border-slate-100 pt-3"><button disabled={actionBusy} onClick={() => void runAction(() => cancelReturn(activeReturn.id, "Cancelled by buyer"), "Return cancelled.")} className="rounded-lg border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50">Cancel Unpicked Balance</button></div>
+              <div className="flex justify-end border-t border-slate-100 pt-3"><button disabled={actionBusy} onClick={() => setShowCancelConfirm(true)} className="rounded-lg border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50">Cancel Unpicked Balance</button></div>
             )}
           </div>
         </Modal>
@@ -615,7 +622,7 @@ function Kpi({ title, value, icon, tone }: { title: string; value: number; icon:
   return <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><p className="text-sm font-medium text-slate-500">{title}</p><span className={`rounded-xl p-2.5 ${tones[tone]}`}>{icon}</span></div><p className="mt-3 text-2xl font-bold text-slate-900">{value}</p></div>;
 }
 function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-6"><div className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${wide ? "max-w-4xl" : "max-w-2xl"}`}><div className="flex items-center justify-between border-b border-slate-200 px-5 py-4"><h2 className="font-bold text-slate-900">{title}</h2><button onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><X size={18} /></button></div><div className="overflow-y-auto p-5">{children}</div></div></div>;
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-6"><div className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${wide ? "max-w-5xl" : "max-w-2xl"}`}><div className="flex items-center justify-between border-b border-slate-200 px-5 py-4"><h2 className="font-bold text-slate-900">{title}</h2><button onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><X size={18} /></button></div><div className="overflow-y-auto p-5">{children}</div></div></div>;
 }
 function Info({ label, value }: { label: string; value: string }) { return <div><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-1 text-sm font-semibold text-slate-800">{value}</p></div>; }
 function ActionPanel({ title, children }: { title: string; children: React.ReactNode }) { return <section className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/40 p-4"><h3 className="text-sm font-bold text-slate-900">{title}</h3>{children}</section>; }
