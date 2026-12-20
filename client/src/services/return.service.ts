@@ -21,6 +21,7 @@ export type ReturnStatus =
 
 export type ReturnItem = {
   id: string;
+  dispatchId: string;
   batchId: string;
   quantity: number;
   reason: ReturnReason;
@@ -37,6 +38,12 @@ export type ReturnItem = {
   quarantinedQuantity: number;
   inspectionStatus?: string;
   notes?: string | null;
+  dispatch?: {
+    id: string;
+    deliveredAt?: string | null;
+    purchaseOrder?: { id: string; orderNumber?: string };
+    items?: { id: string; batchId: string; quantity: number }[];
+  };
   batch?: {
     id: string;
     batchNumber?: string;
@@ -201,7 +208,7 @@ export async function createReturn(payload: {
   dispatchId: string;
   sourceWarehouseId: string;
   notes?: string;
-  items: { batchId: string; quantity: number; reason: ReturnReason; description?: string }[];
+  items: { dispatchId: string; batchId: string; quantity: number; reason: ReturnReason; description?: string }[];
 }): Promise<ReturnRequest> {
   return apiRequest<ReturnRequest>("/returns", json("POST", payload));
 }
