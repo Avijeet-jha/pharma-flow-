@@ -546,7 +546,6 @@ model DispatchItem {
   dispatch Dispatch @relation(fields: [dispatchId], references: [id])
 
   batch MedicineBatch @relation(fields: [batchId], references: [id])
-  dispatch Dispatch @relation(fields: [dispatchId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -955,6 +954,7 @@ model ReturnItem {
   returnRequest ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
 
   batch MedicineBatch @relation(fields: [batchId], references: [id])
+  dispatch Dispatch @relation(fields: [dispatchId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
