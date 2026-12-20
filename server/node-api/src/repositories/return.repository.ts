@@ -15,10 +15,10 @@ type ReturnReason =
   | "OTHER";
 
 type CreateReturnInput = {
-  dispatchId: string;
   sourceWarehouseId: string;
   notes?: string;
   items: {
+    dispatchId: string;
     batchId: string;
     quantity: number;
     reason: ReturnReason;
@@ -114,11 +114,8 @@ const returnDetails = {
   },
   items: {
     include: {
-      batch: {
-        include: {
-          medicine: true,
-        },
-      },
+      batch: { include: { medicine: true } },
+      dispatch: { include: { purchaseOrder: true, items: true } },
     },
   },
   statusHistory: {
@@ -175,143 +172,105 @@ export const createReturnRequest = async (
   data: CreateReturnInput,
 ) => {
   return runSerializableTransaction(async (tx) => {
-    if (!data.dispatchId || !data.sourceWarehouseId) {
-      throw new Error("Dispatch and source warehouse are required");
-    }
+    if (!data.sourceWarehouseId) throw new Error("Source warehouse is required");
+    if (!Array.isArray(data.items) || data.items.length === 0) throw new Error("At least one return item is required");
 
-    if (!Array.isArray(data.items) || data.items.length === 0) {
-      throw new Error("At least one return item is required");
-    }
+    const sourceWarehouse = await tx.warehouse.findFirst({ where: { id: data.sourceWarehouseId, companyId } });
+    if (!sourceWarehouse) throw new Error("Selected source warehouse does not belong to your company");
 
-    const dispatch = await tx.dispatch.findFirst({
+    const dispatchIds = [...new Set(data.items.map(item => item.dispatchId).filter(Boolean))];
+    if (dispatchIds.length !== data.items.length && data.items.some(item => !item.dispatchId)) {
+      throw new Error("Select a delivered purchase order for every return item");
+    }
+    const selectedDispatches = await tx.dispatch.findMany({
       where: {
-        id: data.dispatchId,
+        id: { in: dispatchIds },
         status: "DELIVERED",
-        purchaseOrder: {
-          is: {
-            buyerCompanyId: companyId,
-          },
-        },
+        destinationWarehouseId: sourceWarehouse.id,
+        purchaseOrder: { is: { buyerCompanyId: companyId } },
       },
-      include: {
-        purchaseOrder: true,
-        items: true,
-        returns: {
-          where: {
-            status: {
-              notIn: ["CANCELLED", "REJECTED"],
-            },
-          },
-          include: {
-            items: true,
-          },
-        },
-      },
+      include: { purchaseOrder: true, items: true },
     });
+    const dispatchById = new Map(selectedDispatches.map(dispatch => [dispatch.id, dispatch]));
+    if (dispatchById.size !== dispatchIds.length) throw new Error("One or more selected deliveries are not eligible for return from this warehouse");
 
-    if (!dispatch) {
-      throw new Error("Delivered dispatch not found for this buyer");
+    const firstDispatch = selectedDispatches[0];
+    const sellerCompanyId = firstDispatch.purchaseOrder.sellerCompanyId;
+    if (selectedDispatches.some(dispatch => dispatch.purchaseOrder.sellerCompanyId !== sellerCompanyId)) {
+      throw new Error("All purchase orders in one return request must belong to the same supplier");
     }
 
-    if (data.sourceWarehouseId !== dispatch.destinationWarehouseId) {
-  throw new Error(
-    "Return must originate from the warehouse that received the original dispatch",
-  );
-}
-
-    const sourceWarehouse = await tx.warehouse.findFirst({
-      where: {
-        id: data.sourceWarehouseId,
-        companyId,
-      },
-    });
-
-    if (!sourceWarehouse) {
-      throw new Error(
-        "Selected source warehouse does not belong to your company",
-      );
-    }
-
-    const requestedByBatch = new Map<string, number>();
+    const requestedBySource = new Map<string, number>();
     for (const item of data.items) {
       if (!Number.isInteger(item.quantity) || item.quantity <= 0) throw new Error("Return quantity must be a positive whole number");
-      requestedByBatch.set(item.batchId, (requestedByBatch.get(item.batchId) ?? 0) + item.quantity);
+      const dispatch = dispatchById.get(item.dispatchId)!;
+      const key = `${dispatch.purchaseOrderId}|${sourceWarehouse.id}|${item.batchId}`;
+      requestedBySource.set(key, (requestedBySource.get(key) ?? 0) + item.quantity);
+      const batchDelivered = dispatch.items.some(line => line.batchId === item.batchId && line.quantity > 0);
+      if (!batchDelivered) throw new Error("Selected batch was not delivered under the selected purchase order");
     }
 
-    const deliveredDispatches = await tx.dispatch.findMany({
-      where: { purchaseOrderId: dispatch.purchaseOrderId, status: "DELIVERED" },
-      include: { items: true },
-    });
-    const relatedReturns = await tx.returnRequest.findMany({
-      where: { dispatch: { purchaseOrderId: dispatch.purchaseOrderId }, status: { not: "REJECTED" } },
-      include: { items: true },
-    });
-    for (const [batchId, requestedQuantity] of requestedByBatch) {
+    for (const [key, requestedQuantity] of requestedBySource) {
+      const [purchaseOrderId, warehouseId, batchId] = key.split("|");
+      const deliveredDispatches = await tx.dispatch.findMany({
+        where: { purchaseOrderId, destinationWarehouseId: warehouseId, status: "DELIVERED" },
+        include: { items: true },
+      });
       const deliveredQuantity = deliveredDispatches.reduce((sum, row) =>
-        sum + row.items.filter((entry) => entry.batchId === batchId).reduce((v, entry) => v + entry.quantity, 0), 0);
-      const deliveredToSourceWarehouse = deliveredDispatches
-        .filter((row) => row.destinationWarehouseId === sourceWarehouse.id)
-        .reduce((sum, row) => sum + row.items.filter((entry) => entry.batchId === batchId)
-          .reduce((v, entry) => v + entry.quantity, 0), 0);
-
-      const reservedQuantity = relatedReturns.reduce((sum, row) =>
-        sum + row.items.filter((entry) => entry.batchId === batchId).reduce((v, entry) => {
-          if (row.status === "CANCELLED") return v + entry.pickedUpQuantity;
-          if (row.status === "REQUESTED") return v + entry.quantity;
-          if (row.status === "APPROVED") return v + Math.max(0, entry.approvedQuantity - entry.cancelledQuantity);
-          return v + entry.pickedUpQuantity;
+        sum + row.items.filter(line => line.batchId === batchId).reduce((v, line) => v + line.quantity, 0), 0);
+      const relatedReturns = await tx.returnRequest.findMany({
+        where: {
+          buyerCompanyId: companyId,
+          sellerCompanyId,
+          sourceWarehouseId: warehouseId,
+          status: { not: "REJECTED" },
+          items: { some: { dispatch: { purchaseOrderId }, batchId } },
+        },
+        include: { items: { include: { dispatch: true } } },
+      });
+      const reserved = relatedReturns.reduce((sum, request) => sum + request.items
+        .filter(item => item.batchId === batchId && item.dispatch.purchaseOrderId === purchaseOrderId)
+        .reduce((v, item) => {
+          if (request.status === "CANCELLED") return v + item.pickedUpQuantity;
+          if (request.status === "REQUESTED") return v + item.quantity;
+          if (request.status === "APPROVED") return v + Math.max(0, item.approvedQuantity - item.cancelledQuantity);
+          return v + item.pickedUpQuantity;
         }, 0), 0);
-      const reservedAtSourceWarehouse = relatedReturns
-        .filter((row) => row.sourceWarehouseId === sourceWarehouse.id)
-        .reduce((sum, row) => sum + row.items.filter((entry) => entry.batchId === batchId)
-          .reduce((v, entry) => {
-            if (row.status === "CANCELLED") return v + entry.pickedUpQuantity;
-            if (row.status === "REQUESTED") return v + entry.quantity;
-            if (row.status === "APPROVED") return v + Math.max(0, entry.approvedQuantity - entry.cancelledQuantity);
-            return v + entry.pickedUpQuantity;
-          }, 0), 0);
-
-      const availableAcrossPurchaseOrder = Math.max(0, deliveredQuantity - reservedQuantity);
-      const availableAtSourceWarehouse = Math.max(0, deliveredToSourceWarehouse - reservedAtSourceWarehouse);
-      const available = Math.min(availableAcrossPurchaseOrder, availableAtSourceWarehouse);
-      if (requestedQuantity > available) throw new Error(
-        `Return quantity for batch ${batchId} exceeds the remaining delivered quantity. Available from selected warehouse: ${available}`);
+      const available = Math.max(0, deliveredQuantity - reserved);
+      if (requestedQuantity > available) throw new Error(`Return quantity for batch ${batchId} exceeds the remaining delivered quantity for this purchase order. Available: ${available}`);
     }
 
     const returnRequest = await tx.returnRequest.create({
       data: {
         returnNumber: `RET-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        dispatchId: dispatch.id,
-        buyerCompanyId: dispatch.purchaseOrder.buyerCompanyId,
-        sellerCompanyId: dispatch.purchaseOrder.sellerCompanyId,
+        // Legacy request-level dispatch points to the first item only; item-level dispatch is authoritative.
+        dispatchId: data.items[0].dispatchId,
+        buyerCompanyId: companyId,
+        sellerCompanyId,
         sourceWarehouseId: sourceWarehouse.id,
         notes: data.notes,
         status: "REQUESTED",
         items: {
-          create: data.items.map((item) => ({
+          create: data.items.map(item => ({
+            dispatchId: item.dispatchId,
             batchId: item.batchId,
             quantity: item.quantity,
             reason: item.reason,
             description: item.description,
           })),
         },
-        statusHistory: {
-          create: {
-            previousStatus: null,
-            newStatus: "REQUESTED",
-            changedBy: userId,
-            remarks: data.notes ?? "Return request created",
-          },
-        },
+        statusHistory: { create: { previousStatus: null, newStatus: "REQUESTED", changedBy: userId, remarks: data.notes ?? "Return request created" } },
       },
       include: returnDetails,
     });
 
-    await tx.notification.create({ data: { senderCompanyId: dispatch.purchaseOrder.buyerCompanyId, recipientCompanyId: dispatch.purchaseOrder.sellerCompanyId, title: "New return request", message: `A return request ${returnRequest.returnNumber} was submitted for your purchase order.`, type: "RETURN_REQUEST" } });
+    await tx.notification.create({
+      data: { senderCompanyId: companyId, recipientCompanyId: sellerCompanyId, title: "New return request",
+        message: `Return request ${returnRequest.returnNumber} contains ${data.items.length} item(s) from ${dispatchIds.length} delivery record(s).`, type: "RETURN_REQUEST" },
+    });
     return returnRequest;
   });
 };
-
 // ======================================================
 // REVIEW RETURN - SELLER
 // ======================================================
