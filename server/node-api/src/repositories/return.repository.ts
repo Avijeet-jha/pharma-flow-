@@ -355,21 +355,14 @@ export const reviewReturnRequest = async (
         throw new Error("Return item does not belong to this request");
       }
 
-      if (
-        !Number.isInteger(reviewItem.approvedQuantity) ||
-        reviewItem.approvedQuantity < 0 ||
-        reviewItem.approvedQuantity > existingItem.quantity
-      ) {
-        throw new Error(
-          `Approved quantity must be between 0 and ${existingItem.quantity}`,
-        );
+      if (reviewItem.approvedQuantity !== 0 && reviewItem.approvedQuantity !== existingItem.quantity) {
+        throw new Error("Each return item must be fully accepted or fully rejected. Partial approval is not allowed.");
       }
 
-      if (
-        reviewItem.approvedQuantity > 0 &&
-        reviewItem.pickupDeadline &&
-        Number.isNaN(Date.parse(reviewItem.pickupDeadline))
-      ) {
+      if (reviewItem.approvedQuantity > 0 && !reviewItem.pickupDeadline) {
+        throw new Error("Pickup deadline is required for every accepted item");
+      }
+      if (reviewItem.approvedQuantity > 0 && Number.isNaN(Date.parse(reviewItem.pickupDeadline!))) {
         throw new Error("Invalid pickup deadline");
       }
     }
