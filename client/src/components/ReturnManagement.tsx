@@ -309,22 +309,27 @@ function ReturnManagement() {
     return Math.max(0, deliveredQuantity - reserved);
   };
 
-  const selectableBatchItems = useMemo(() => {
-    if (!selectedDispatch?.purchaseOrder || !selectedDispatch.destinationWarehouseId) return [];
+  const getSelectableBatchItems = (dispatch: ReturnDispatch) => {
+    if (!dispatch.purchaseOrder || !dispatch.destinationWarehouseId) return [];
     const batches = new Map<string, ReturnDispatch["items"][number]>();
     dispatches
-      .filter(dispatch =>
-        dispatch.status === "DELIVERED" &&
-        dispatch.purchaseOrder?.id === selectedDispatch.purchaseOrder?.id &&
-        dispatch.destinationWarehouseId === selectedDispatch.destinationWarehouseId
+      .filter(row =>
+        row.status === "DELIVERED" &&
+        row.purchaseOrder?.id === dispatch.purchaseOrder?.id &&
+        row.destinationWarehouseId === dispatch.destinationWarehouseId
       )
-      .forEach(dispatch => dispatch.items.forEach(item => {
+      .forEach(row => row.items.forEach(item => {
         if (!batches.has(item.batchId)) batches.set(item.batchId, item);
       }));
     return Array.from(batches.values()).filter(item =>
-      getRemainingReturnable(selectedDispatch.id, item.batchId) > 0
+      getRemainingReturnable(dispatch.id, item.batchId) > 0
     );
-  }, [dispatches, selectedDispatch, returns]);
+  };
+
+  const selectableBatchItems = useMemo(
+    () => selectedDispatch ? getSelectableBatchItems(selectedDispatch) : [],
+    [dispatches, selectedDispatch, returns]
+  );
 
   if (showCreate) {
     return (
@@ -336,14 +341,14 @@ function ReturnManagement() {
         {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <label className="mb-2 block text-sm font-semibold text-slate-700">Delivered Dispatch / Purchase Order</label>
-          <select value={selectedDispatchId} onChange={e => { setSelectedDispatchId(e.target.value); const found=eligibleDispatches.find(d=>d.id===e.target.value); setDraftLines(found?.items.slice(0,1).map(item=>({batchId:item.batchId,quantity:"",reason:"OTHER"}))||[]); }} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm focus:border-blue-500 focus:outline-none">
+          <select value={selectedDispatchId} onChange={e => { setSelectedDispatchId(e.target.value); const found=eligibleDispatches.find(d=>d.id===e.target.value); const firstBatch=found ? getSelectableBatchItems(found)[0] : undefined; setDraftLines(firstBatch ? [{batchId:firstBatch.batchId,quantity:"",reason:"OTHER"}] : []); }} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm focus:border-blue-500 focus:outline-none">
             <option value="">Select a delivered dispatch</option>
             {eligibleDispatches.map(d=><option key={d.id} value={d.id}>{d.purchaseOrder?.orderNumber||d.id.slice(0,8)} — {d.purchaseOrder?.sellerCompany?.companyName||"Supplier"} — {dateText(d.deliveredAt)}</option>)}
           </select>
           {eligibleDispatches.length===0 && <p className="mt-2 text-sm text-amber-700">No eligible delivered dispatches are available for return.</p>}
           {selectedDispatch && <>
             <div className="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">Return source warehouse: <strong>{selectedDispatch.destinationWarehouse?.warehouseName||"Original receiving warehouse"}</strong></div>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-slate-900">Medicines to return</h2><p className="text-sm text-slate-500">Add medicines from this delivered dispatch.</p></div><button type="button" onClick={addDraftLine} disabled={draftLines.length>=selectableBatchItems.length} className="rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40">+ Add medicine</button></div>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-slate-900">Medicines to return</h2><p className="text-sm text-slate-500">Add medicines from this delivered dispatch.</p></div><button type="button" onClick={addDraftLine} disabled={draftLines.length>=selectableBatchItems.length} className="rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40">+ Add medicine / batch</button></div>
             <div className="mt-3 max-h-[420px] overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200">
               <table className="w-full table-fixed text-left text-xs sm:text-sm">
                 <colgroup><col className="w-[36%]"/><col className="w-[12%]"/><col className="w-[13%]"/><col className="w-[24%]"/><col className="w-[15%]"/></colgroup>
