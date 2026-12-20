@@ -32,7 +32,8 @@ export type BatchOption = {
 
 export type PurchaseOrderItem = {
   id: string;
-  medicineId: string;
+  medicineId: string | null;
+  requestedMedicineName?: string;
   batchId?: string;
   requestedQuantity: number;
   quantity: number;
