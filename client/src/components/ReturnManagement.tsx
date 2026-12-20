@@ -218,11 +218,15 @@ function ReturnManagement() {
 
   const submitReview = () => {
     if (!activeReturn) return;
+    if (activeReturn.items.some(item => !reviewDecisions[item.id])) {
+      setError("Choose Accept or Reject for every return item.");
+      return;
+    }
     const decisions = activeReturn.items.map(item => ({
       returnItemId: item.id,
-      approvedQuantity: reviewDecisions[item.id] === "REJECT" ? 0 : item.quantity,
-      pickupDeadline: reviewDecisions[item.id] === "REJECT" ? undefined : pickupDeadline
-        ? new Date(pickupDeadline).toISOString() : undefined,
+      approvedQuantity: reviewDecisions[item.id] === "ACCEPT" ? item.quantity : 0,
+      pickupDeadline: reviewDecisions[item.id] === "ACCEPT" ? pickupDeadline
+        ? new Date(pickupDeadline).toISOString() : undefined : undefined,
       notes: remarks.trim() || undefined,
     }));
     if (decisions.some(item => item.approvedQuantity > 0 && !item.pickupDeadline)) {
@@ -569,7 +573,7 @@ function ReturnManagement() {
               <ActionPanel title="Review request — Seller">
                 <p className="text-xs text-slate-500">Accept or reject each item as a whole. Accepted items proceed to pickup; rejected items are excluded.</p>
                 {activeReturn.items.map(item => {
-                  const decision = reviewDecisions[item.id] ?? "ACCEPT";
+                  const decision = reviewDecisions[item.id];
                   const deliveredLine = activeReturn.dispatch?.items?.find(line => line.batchId === item.batchId);
                   return <div key={item.id} className="space-y-3 rounded-lg border border-slate-200 p-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -581,7 +585,7 @@ function ReturnManagement() {
                         <button type="button" onClick={() => setReviewDecisions(prev => ({ ...prev, [item.id]: "REJECT" }))} className={`rounded-lg px-3 py-2 text-xs font-bold ${decision === "REJECT" ? "bg-rose-600 text-white" : "border border-slate-200 text-slate-600"}`}>Reject</button>
                       </div>
                     </div>
-                    <p className={`text-xs font-semibold ${decision === "ACCEPT" ? "text-emerald-700" : "text-rose-700"}`}>{decision === "ACCEPT" ? `Accepting all ${item.quantity} requested units` : "Rejecting the complete item"}</p>
+                    <p className={`text-xs font-semibold ${decision === "ACCEPT" ? "text-emerald-700" : decision === "REJECT" ? "text-rose-700" : "text-amber-700"}`}>{decision === "ACCEPT" ? `Accepting all ${item.quantity} requested units` : decision === "REJECT" ? "Rejecting the complete item" : "Decision required"}</p>
                   </div>;
                 })}
                 <div><label className="text-xs font-semibold text-slate-600">Pickup deadline for accepted items</label><input type="datetime-local" value={pickupDeadline} onChange={e => setPickupDeadline(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></div>
