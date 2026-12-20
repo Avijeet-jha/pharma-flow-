@@ -65,7 +65,6 @@ function ReturnManagement() {
   const [draftLines, setDraftLines] = useState<DraftLine[]>([]);
   const [createNotes, setCreateNotes] = useState("");
   const [createStep, setCreateStep] = useState<1 | 2>(1);
-  const [createdReturn, setCreatedReturn] = useState<ReturnRequest | null>(null);
   const [creating, setCreating] = useState(false);
 
   const [activeReturn, setActiveReturn] = useState<ReturnRequest | null>(null);
@@ -197,7 +196,6 @@ function ReturnManagement() {
           reason: line.reason,
         })),
       });
-      setCreatedReturn(result);
       setShowCreate(false); setDraftLines([]); setCreateNotes(""); setSelectedDispatchId(""); setCreateStep(1);
       setSuccess(`Return request ${result.returnNumber} created successfully.`);
       await loadData(true);
