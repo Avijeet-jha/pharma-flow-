@@ -167,10 +167,8 @@ export const createReturnRequest = async (
     const sourceWarehouse = await tx.warehouse.findFirst({ where: { id: data.sourceWarehouseId, companyId } });
     if (!sourceWarehouse) throw new Error("Selected source warehouse does not belong to your company");
 
-    const dispatchIds = [...new Set(data.items.map(item => item.dispatchId).filter(Boolean))];
-    if (dispatchIds.length !== data.items.length && data.items.some(item => !item.dispatchId)) {
-      throw new Error("Select a delivered purchase order for every return item");
-    }
+    if (data.items.some(item => !item.dispatchId)) throw new Error("Select a delivered purchase order for every return item");
+    const dispatchIds = [...new Set(data.items.map(item => item.dispatchId))];
     const selectedDispatches = await tx.dispatch.findMany({
       where: {
         id: { in: dispatchIds },
@@ -213,7 +211,7 @@ export const createReturnRequest = async (
           sellerCompanyId,
           sourceWarehouseId: warehouseId,
           status: { not: "REJECTED" },
-          items: { some: { dispatch: { purchaseOrderId }, batchId } },
+          items: { some: { dispatch: { is: { purchaseOrderId } }, batchId } },
         },
         include: { items: { include: { dispatch: true } } },
       });
