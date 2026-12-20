@@ -345,12 +345,6 @@ function ReturnManagement() {
     () => selectedDispatch ? getSelectableBatchItems(selectedDispatch) : [],
     [dispatches, selectedDispatch, returns]
   );
-  const getDraftAvailable = (batchId: string) => {
-    if (!selectedDispatch || !batchId) return 0;
-    const usedByOtherRows = draftLines.reduce((sum, line) =>
-      line.batchId === batchId ? sum + (Number(line.quantity) || 0) : sum, 0);
-    return Math.max(0, getRemainingReturnable(selectedDispatch.id, batchId) - usedByOtherRows);
-  };
   const canContinueCreate = Boolean(selectedDispatch && draftLines.length > 0 &&
     draftLines.every(line => line.batchId && Number.isInteger(Number(line.quantity)) &&
       Number(line.quantity) > 0 &&
@@ -390,7 +384,7 @@ function ReturnManagement() {
                   <colgroup><col className="w-[36%]"/><col className="w-[12%]"/><col className="w-[13%]"/><col className="w-[24%]"/><col className="w-[15%]"/></colgroup>
                   <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500"><tr><th className="px-2 py-3 sm:px-4">Medicine / Batch</th><th className="px-2 py-3 sm:px-4">Delivered</th><th className="px-2 py-3 sm:px-4">Available</th><th className="px-2 py-3 sm:px-4">Return Qty</th><th className="px-2 py-3 sm:px-4">Reason</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">{draftLines.map((line,index)=>{
-                    const remaining=getDraftAvailable(line.batchId);
+                    const remaining=line.batchId ? getRemainingReturnable(selectedDispatch.id,line.batchId) : 0;
                     const used=new Set(draftLines.filter((_,i)=>i!==index).map(x=>x.batchId));
                     return <tr key={index}>
                       <td className="px-2 py-3 sm:px-4"><select value={line.batchId} onChange={e=>updateDraft(index,{batchId:e.target.value,quantity:""})} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm">
