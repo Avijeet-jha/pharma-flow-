@@ -75,7 +75,9 @@ export type ReturnRequest = {
   dispatch?: {
     id: string;
     status: string;
+    deliveredAt?: string | null;
     purchaseOrder?: { id: string; orderNumber?: string };
+    items?: { id: string; batchId: string; quantity: number }[];
   };
   items: ReturnItem[];
   statusHistory?: {
