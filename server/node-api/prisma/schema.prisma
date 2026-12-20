@@ -526,6 +526,7 @@ model Dispatch {
 
   items DispatchItem[]
   returns ReturnRequest[]
+  returnItems ReturnItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -545,6 +546,7 @@ model DispatchItem {
   dispatch Dispatch @relation(fields: [dispatchId], references: [id])
 
   batch MedicineBatch @relation(fields: [batchId], references: [id])
+  dispatch Dispatch @relation(fields: [dispatchId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -914,6 +916,7 @@ model ReturnItem {
   id String @id @default(uuid())
 
   returnRequestId String
+  dispatchId      String
   batchId         String
 
   // Buyer requested quantity
@@ -957,6 +960,7 @@ model ReturnItem {
   updatedAt DateTime @updatedAt
 
   @@index([returnRequestId])
+  @@index([dispatchId])
   @@index([batchId])
   @@index([inspectionStatus])
 }
