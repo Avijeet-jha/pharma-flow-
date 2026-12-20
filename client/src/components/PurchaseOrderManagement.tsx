@@ -621,29 +621,37 @@ export default function PurchaseOrderManagement() {
         );
       }
 
-      // Convert imported rows into editable purchase order lines.
+      // Match every imported medicine to the selected supplier's active catalogue.
+      if (!selectedSupplier) {
+        throw new Error("Select a supplier before importing an order file.");
+      }
+      if (supplierMedicines.length === 0) {
+        throw new Error("The selected supplier has no medicines available in its catalogue.");
+      }
+
       const imported: CreateOrderLine[] = [];
+      const unmatchedRows: string[] = [];
 
       for (const row of parsedRows) {
-        // Keep imported medicines as custom requests.
-        // The seller will map them to their catalogue during approval.
-        const medicineId: string | null = null;
-        const medicineName = row.medicineName.trim();
-        const existing = imported.find(
-          (item) =>
-            item.medicineName.toLowerCase() ===
-            medicineName.toLowerCase()
+        const medicine = supplierMedicines.find(
+          (item) => normalize(item.medicineName) === normalize(row.medicineName)
         );
 
-        if (existing) {
-          existing.quantity = String(
-            Number(existing.quantity) + row.quantity
+        if (!medicine) {
+          unmatchedRows.push(
+            `Row ${row.rowNumber}: "${row.medicineName}" is not in ${selectedSupplier.companyName}'s catalogue.`
           );
+          continue;
+        }
+
+        const existing = imported.find((item) => item.medicineId === medicine.id);
+        if (existing) {
+          existing.quantity = String(Number(existing.quantity) + row.quantity);
         } else {
           imported.push({
             id: crypto.randomUUID(),
-            medicineId,
-            medicineName,
+            medicineId: medicine.id,
+            medicineName: medicine.medicineName,
             quantity: String(row.quantity),
           });
         }
@@ -651,36 +659,24 @@ export default function PurchaseOrderManagement() {
 
       setOrderLines((previous) => {
         const merged = previous.map((line) => ({ ...line }));
-
         for (const line of imported) {
-          const existing = merged.find(
-            (item) =>
-              item.medicineName.toLowerCase() ===
-              line.medicineName.toLowerCase()
-          );
-
+          const existing = merged.find((item) => item.medicineId === line.medicineId);
           if (existing) {
-            existing.quantity = String(
-              Number(existing.quantity) + Number(line.quantity)
-            );
+            existing.quantity = String(Number(existing.quantity) + Number(line.quantity));
           } else {
             merged.push(line);
           }
         }
-
         return merged;
       });
 
-      const customCount = imported.filter(
-        (line) => !line.medicineId
-      ).length;
-
       setImportMessage(
-        `Successfully imported ${imported.length} medicine item(s). ${customCount} custom medicine(s) require supplier mapping.`
+        `Matched and imported ${imported.length} catalogue medicine(s). ${unmatchedRows.length} row(s) were skipped.`
       );
 
-      if (errors.length > 0) {
-        setImportError(errors.join("\n"));
+      const allImportErrors = [...errors, ...unmatchedRows];
+      if (allImportErrors.length > 0) {
+        setImportError(allImportErrors.join("\n"));
       }
 
       setSubmitError("");
@@ -709,12 +705,13 @@ export default function PurchaseOrderManagement() {
 
     const invalidLine = orderLines.find(
       (line) =>
-        !line.medicineName.trim() ||
+        !line.medicineId ||
+        !supplierMedicines.some((medicine) => medicine.id === line.medicineId) ||
         !Number.isInteger(Number(line.quantity)) ||
         Number(line.quantity) <= 0
     );
     if (invalidLine) {
-      setSubmitError("All medicines must have a valid positive quantity.");
+      setSubmitError("Every order item must be selected from the selected supplier's catalogue and have a valid positive quantity.");
       return;
     }
 
@@ -729,7 +726,7 @@ export default function PurchaseOrderManagement() {
         notes: requirement.trim() || undefined,
         items: orderLines.map((line) => ({
           medicineId: line.medicineId,
-          medicineName: line.medicineName,
+          medicineName: supplierMedicines.find((medicine) => medicine.id === line.medicineId)!.medicineName,
           quantity: Number(line.quantity),
         })),
       });
@@ -1960,7 +1957,7 @@ export default function PurchaseOrderManagement() {
                           </h4>
 
                           <p className="mt-1 text-xs text-slate-500">
-                            Upload a file containing medicine names and quantities.
+                            Import medicine names and quantities from a file. Names must match this supplier's catalogue.
                           </p>
 
                           <label className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700">
