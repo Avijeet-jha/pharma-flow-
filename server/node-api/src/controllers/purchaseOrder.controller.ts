@@ -203,10 +203,10 @@ const formattedItems = items.map(
 );
 
 for (const item of formattedItems) {
-  if (!item.medicineId && !item.medicineName) {
+  if (!item.medicineId) {
     return res.status(400).json({
       success: false,
-      message: "Medicine name is required",
+      message: "Every purchase order item must be selected from the selected supplier's medicine catalogue",
     });
   }
 
