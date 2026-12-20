@@ -70,6 +70,7 @@ function ReturnManagement() {
   const [activeReturn, setActiveReturn] = useState<ReturnRequest | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [pickupDeadline, setPickupDeadline] = useState("");
+  const [reviewDecisions, setReviewDecisions] = useState<Record<string, "ACCEPT" | "REJECT">>({});
   const [remarks, setRemarks] = useState("");
   const [numbers, setNumbers] = useState<NumberMap>({});
   const [resolutionType, setResolutionType] = useState<"REFUND" | "CREDIT_NOTE">("CREDIT_NOTE");
@@ -217,16 +218,21 @@ function ReturnManagement() {
 
   const submitReview = () => {
     if (!activeReturn) return;
+    const decisions = activeReturn.items.map(item => ({
+      returnItemId: item.id,
+      approvedQuantity: reviewDecisions[item.id] === "REJECT" ? 0 : item.quantity,
+      pickupDeadline: reviewDecisions[item.id] === "REJECT" ? undefined : pickupDeadline
+        ? new Date(pickupDeadline).toISOString() : undefined,
+      notes: remarks.trim() || undefined,
+    }));
+    if (decisions.some(item => item.approvedQuantity > 0 && !item.pickupDeadline)) {
+      setError("Set a pickup deadline before accepting return items.");
+      return;
+    }
     void runAction(() => reviewReturn(activeReturn.id, {
-      items: activeReturn.items.map(item => ({
-        returnItemId: item.id,
-        approvedQuantity: Math.max(0, Math.min(item.quantity, Number(numbers[item.id] ?? item.quantity))),
-        pickupDeadline: Number(numbers[item.id] ?? item.quantity) > 0 && pickupDeadline
-          ? new Date(pickupDeadline).toISOString() : undefined,
-        notes: remarks.trim() || undefined,
-      })),
+      items: decisions,
       remarks: remarks.trim() || undefined,
-    }), "Return request reviewed.");
+    }), "Return decisions submitted.");
   };
 
   const submitPickup = () => {
@@ -561,11 +567,26 @@ function ReturnManagement() {
 
             {isSeller(activeReturn) && activeReturn.status === "REQUESTED" && (
               <ActionPanel title="Review request — Seller">
-                <p className="text-xs text-slate-500">Approve all or part of each requested item. Set the pickup deadline for accepted quantities. Set quantity to zero to reject that item.</p>
-                {activeReturn.items.map(item => <div key={item.id} className="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-3"><div className="sm:col-span-2"><p className="text-sm font-semibold">{medicineName(item)}</p><p className="text-xs text-slate-500">Requested: {item.quantity} · {reasonLabels[item.reason]}</p>{item.pickupDeadline && <p className="mt-1 text-xs font-medium text-amber-700">Pickup deadline: {dateText(item.pickupDeadline)}</p>}</div><div><label className="text-xs font-semibold text-slate-600">Approved quantity</label><input type="number" min="0" max={item.quantity} value={numbers[item.id] ?? String(item.quantity)} onChange={e => updateNumber(item.id, e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm" /></div></div>)}
-                <div><label className="text-xs font-semibold text-slate-600">Pickup deadline</label><input type="datetime-local" value={pickupDeadline} onChange={e => setPickupDeadline(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></div>
-                <textarea rows={2} value={remarks} onChange={e => setRemarks(e.target.value)} placeholder="Review remarks / rejection notes" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-                <ActionButton busy={actionBusy} onClick={submitReview}>Submit Review</ActionButton>
+                <p className="text-xs text-slate-500">Accept or reject each item as a whole. Accepted items proceed to pickup; rejected items are excluded.</p>
+                {activeReturn.items.map(item => {
+                  const decision = reviewDecisions[item.id] ?? "ACCEPT";
+                  const deliveredLine = activeReturn.dispatch?.items?.find(line => line.batchId === item.batchId);
+                  return <div key={item.id} className="space-y-3 rounded-lg border border-slate-200 p-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div><p className="text-sm font-semibold text-slate-800">{medicineName(item)}</p><p className="text-xs text-slate-500">Batch: {item.batch?.batchNumber || item.batchId} · Requested: {item.quantity} · {reasonLabels[item.reason]}</p>
+                        <p className="mt-1 text-xs text-slate-500">PO: {activeReturn.dispatch?.purchaseOrder?.orderNumber || "—"} · Dispatch: {activeReturn.dispatch?.id || activeReturn.dispatchId} · Delivered: {dateText(activeReturn.dispatch?.deliveredAt)} · Original delivered qty for this batch: {deliveredLine?.quantity ?? "—"}</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => setReviewDecisions(prev => ({ ...prev, [item.id]: "ACCEPT" }))} className={`rounded-lg px-3 py-2 text-xs font-bold ${decision === "ACCEPT" ? "bg-emerald-600 text-white" : "border border-slate-200 text-slate-600"}`}>Accept</button>
+                        <button type="button" onClick={() => setReviewDecisions(prev => ({ ...prev, [item.id]: "REJECT" }))} className={`rounded-lg px-3 py-2 text-xs font-bold ${decision === "REJECT" ? "bg-rose-600 text-white" : "border border-slate-200 text-slate-600"}`}>Reject</button>
+                      </div>
+                    </div>
+                    <p className={`text-xs font-semibold ${decision === "ACCEPT" ? "text-emerald-700" : "text-rose-700"}`}>{decision === "ACCEPT" ? `Accepting all ${item.quantity} requested units` : "Rejecting the complete item"}</p>
+                  </div>;
+                })}
+                <div><label className="text-xs font-semibold text-slate-600">Pickup deadline for accepted items</label><input type="datetime-local" value={pickupDeadline} onChange={e => setPickupDeadline(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></div>
+                <textarea rows={2} value={remarks} onChange={e => setRemarks(e.target.value)} placeholder="Comments for the buyer (optional)" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+                <ActionButton busy={actionBusy} onClick={submitReview}>Submit Decisions</ActionButton>
               </ActionPanel>
             )}
 
