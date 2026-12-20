@@ -397,7 +397,7 @@ function ReturnManagement() {
       </div>
 
       {showCreate && (
-        <Modal title="Create Return Request" onClose={() => setShowCreate(false)}>
+        <Modal title="Create Return Request" onClose={() => setShowCreate(false)} wide>
           <div className="space-y-4">
             <div>
               <label className="mb-1.5 block text-xs font-bold text-slate-700">Delivered Dispatch / Purchase Order</label>
@@ -429,9 +429,9 @@ function ReturnManagement() {
                       + Add medicine
                     </button>
                   </div>
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="w-full min-w-[900px] text-left text-xs">
-                      <thead className="bg-slate-50 text-slate-500">
+                  <div className="max-h-[280px] overflow-auto rounded-xl border border-slate-200 overscroll-contain">
+                    <table className="w-full min-w-[820px] text-left text-xs">
+                      <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                         <tr>
                           <th className="px-3 py-3">Medicine / Batch</th>
                           <th className="px-3 py-3">Delivered</th>
