@@ -787,7 +787,10 @@ export default function PurchaseOrderManagement() {
       const initialInputs: ConfirmItemInput[] = (order.items || []).map((item) => ({
         purchaseOrderItemId: item.id,
         medicineId: item.medicineId || item.medicine?.id || "",
-        medicineName: item.medicine?.medicineName || "Medicine",
+        medicineName:
+          item.requestedMedicineName?.trim() ||
+          item.medicine?.medicineName ||
+          "Unnamed medicine",
         requestedQuantity: item.requestedQuantity,
         batchId: item.batchId || "",
         approvedQuantity: item.requestedQuantity,
