@@ -209,33 +209,30 @@ export const createPurchaseOrder = async (data: {
         );
       }
 
-      let medicineId: string | null = item.medicineId?.trim() || null;
-      let medicineName = item.medicineName?.trim() || "";
+      const medicineId = item.medicineId?.trim() || null;
 
-      if (medicineId) {
-        const medicine = await tx.medicine.findFirst({
-          where: {
-            id: medicineId,
-            companyId: data.sellerCompanyId,
-            isActive: true,
-          },
-        });
-
-        if (!medicine) {
-          throw new Error(
-            `Medicine ${medicineId} does not belong to the seller company or is inactive`,
-          );
-        }
-
-        // Always use the supplier's official catalogue name.
-        medicineName = medicine.medicineName;
-      }
-
-      if (!medicineName) {
+      if (!medicineId) {
         throw new Error(
-          "Medicine name is required when no supplier catalogue medicine is selected",
+          "Every purchase order item must be selected from the selected supplier's medicine catalogue",
         );
       }
+
+      const medicine = await tx.medicine.findFirst({
+        where: {
+          id: medicineId,
+          companyId: data.sellerCompanyId,
+          isActive: true,
+        },
+      });
+
+      if (!medicine) {
+        throw new Error(
+          `Medicine ${medicineId} does not belong to the seller company or is inactive`,
+        );
+      }
+
+      // Always use the supplier's official catalogue name.
+      const medicineName = medicine.medicineName;
 
       preparedItems.push({
         medicineId,
