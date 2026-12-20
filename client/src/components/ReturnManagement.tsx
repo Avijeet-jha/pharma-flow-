@@ -270,7 +270,6 @@ function ReturnManagement() {
   const updateDraft = (index: number, patch: Partial<DraftLine>) =>
     setDraftLines(previous => previous.map((line, i) => i === index ? { ...line, ...patch } : line));
 
-  const getMedicineForBatch = (batchId: string) =>
     selectedDispatch?.items.find(item => item.batchId === batchId);
 
   const getTotalDeliveredForPO = (dispatchId: string, batchId: string) => {
