@@ -205,7 +205,6 @@ export async function getReturnWarehouses(): Promise<ReturnWarehouse[]> {
 }
 
 export async function createReturn(payload: {
-  dispatchId: string;
   sourceWarehouseId: string;
   notes?: string;
   items: { dispatchId: string; batchId: string; quantity: number; reason: ReturnReason; description?: string }[];
