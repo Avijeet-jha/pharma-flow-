@@ -99,18 +99,7 @@ const returnDetails = {
   sourceWarehouse: true,
   destinationWarehouse: true,
   dispatch: {
-    include: {
-      purchaseOrder: true,
-      sourceWarehouse: true,
-      destinationWarehouse: true,
-      items: {
-        include: {
-          batch: {
-            include: { medicine: true },
-          },
-        },
-      },
-    },
+    include: { purchaseOrder: true, sourceWarehouse: true, destinationWarehouse: true, items: { include: { batch: { include: { medicine: true } } } } },
   },
   items: {
     include: {
@@ -871,7 +860,7 @@ export const resolveReturn = async (
         where: { id: returnId },
         include: {
           items: { include: { batch: true } },
-          dispatch: { include: { purchaseOrder: { include: { items: true } } } },
+          items: { include: { batch: true, dispatch: { include: { purchaseOrder: { include: { items: true } } } } } },
         },
       });
 
@@ -882,9 +871,8 @@ export const resolveReturn = async (
       let maximumAmount = 0;
       for (const item of returnWithOrder.items) {
         if (item.acceptedQuantity <= 0) continue;
-        const orderItem = returnWithOrder.dispatch.purchaseOrder.items.find(
-          (entry) =>
-            entry.batchId === item.batchId ||
+        const orderItem = item.dispatch.purchaseOrder.items.find(
+          (entry) => entry.batchId === item.batchId ||
             (entry.medicineId && entry.medicineId === item.batch.medicineId),
         );
         if (!orderItem) {
