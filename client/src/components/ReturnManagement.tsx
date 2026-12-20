@@ -12,7 +12,7 @@ import {
 } from "../services/return.service";
 
 type TabKey = "ALL" | "MINE" | "INCOMING";
-type DraftLine = { batchId: string; quantity: string; reason: ReturnReason };
+type DraftLine = { purchaseOrderId: string; dispatchId: string; batchId: string; quantity: string; reason: ReturnReason };
 type NumberMap = Record<string, string>;
 
 const reasonLabels: Record<ReturnReason, string> = {
@@ -61,7 +61,8 @@ function ReturnManagement() {
 
   const [showCreate, setShowCreate] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
-  const [selectedDispatchId, setSelectedDispatchId] = useState("");
+  const [selectedSupplierId, setSelectedSupplierId] = useState("");
+  const [selectedSourceWarehouseId, setSelectedSourceWarehouseId] = useState("");
   const [draftLines, setDraftLines] = useState<DraftLine[]>([]);
   const [createNotes, setCreateNotes] = useState("");
   const [createStep, setCreateStep] = useState<1 | 2>(1);
@@ -118,15 +119,23 @@ function ReturnManagement() {
     ),
     [dispatches, companyId]
   );
-  const selectedDispatch = eligibleDispatches.find(d => d.id === selectedDispatchId);
+  const supplierOptions = useMemo(() => {
+    const suppliers = new Map<string, { id: string; name: string }>();
+    eligibleDispatches.forEach(dispatch => {
+      const po = dispatch.purchaseOrder;
+      if (po?.sellerCompanyId && po.sellerCompany) suppliers.set(po.sellerCompanyId, { id: po.sellerCompanyId, name: po.sellerCompany.companyName });
+    });
+    return Array.from(suppliers.values());
+  }, [eligibleDispatches]);
+  const eligibleForSelection = useMemo(() => eligibleDispatches.filter(dispatch =>
+    dispatch.purchaseOrder?.sellerCompanyId === selectedSupplierId &&
+    dispatch.destinationWarehouseId === selectedSourceWarehouseId
+  ), [eligibleDispatches, selectedSupplierId, selectedSourceWarehouseId]);
   const purchaseOrderOptions = useMemo(() => {
     const grouped = new Map<string, ReturnDispatch>();
-    eligibleDispatches.forEach(dispatch => {
-      const poId = dispatch.purchaseOrder?.id;
-      if (poId && !grouped.has(poId)) grouped.set(poId, dispatch);
-    });
+    eligibleForSelection.forEach(dispatch => { if (dispatch.purchaseOrder?.id && !grouped.has(dispatch.purchaseOrder.id)) grouped.set(dispatch.purchaseOrder.id, dispatch); });
     return Array.from(grouped.values());
-  }, [eligibleDispatches]);
+  }, [eligibleForSelection]);
   const loggedInUser = useMemo(() => {
     try {
       return JSON.parse(localStorage.getItem("user") || "null") ||
@@ -184,20 +193,15 @@ function ReturnManagement() {
   };
 
   const submitCreate = async () => {
-    if (!selectedDispatch || !draftLines.length) return;
+    if (!selectedSupplierId || !selectedSourceWarehouseId || !draftLines.length) return;
     setCreating(true); setError(""); setSuccess("");
     try {
       const result = await createReturn({
-        dispatchId: selectedDispatch.id,
-        sourceWarehouseId: selectedDispatch.destinationWarehouseId,
+        sourceWarehouseId: selectedSourceWarehouseId,
         notes: createNotes.trim() || undefined,
-        items: draftLines.map(line => ({
-          batchId: line.batchId,
-          quantity: Number(line.quantity),
-          reason: line.reason,
-        })),
+        items: draftLines.map(line => ({ dispatchId: line.dispatchId, batchId: line.batchId, quantity: Number(line.quantity), reason: line.reason })),
       });
-      setShowCreate(false); setDraftLines([]); setCreateNotes(""); setSelectedDispatchId(""); setCreateStep(1);
+      setShowCreate(false); setDraftLines([]); setCreateNotes(""); setSelectedSupplierId(""); setSelectedSourceWarehouseId(""); setCreateStep(1);
       setSuccess(`Return request ${result.returnNumber} created successfully.`);
       await loadData(true);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to create return"); }
@@ -283,81 +287,40 @@ function ReturnManagement() {
   };
 
   const addDraftLine = () => {
-    if (!selectedDispatch) return;
-    setDraftLines(previous => [...previous, { batchId: "", quantity: "", reason: "OTHER" }]);
+    if (selectedSupplierId && selectedSourceWarehouseId) setDraftLines(previous => [...previous, { purchaseOrderId: "", dispatchId: "", batchId: "", quantity: "", reason: "OTHER" }]);
   };
-
-  const updateDraft = (index: number, patch: Partial<DraftLine>) =>
-    setDraftLines(previous => previous.map((line, i) => i === index ? { ...line, ...patch } : line));
-
-
-  const getTotalDeliveredForPO = (dispatchId: string, batchId: string) => {
-    const selected = dispatches.find(dispatch => dispatch.id === dispatchId);
-    if (!selected?.purchaseOrder || !selected.destinationWarehouseId) return 0;
-    return dispatches
-      .filter(dispatch => dispatch.status === "DELIVERED" &&
-        dispatch.purchaseOrder?.id === selected.purchaseOrder?.id &&
-        dispatch.destinationWarehouseId === selected.destinationWarehouseId)
-      .reduce((sum, dispatch) => sum + dispatch.items
-        .filter(item => item.batchId === batchId)
-        .reduce((lineTotal, item) => lineTotal + item.quantity, 0), 0);
-  };
-
+  const updateDraft = (index: number, patch: Partial<DraftLine>) => setDraftLines(previous => previous.map((line, i) => i === index ? { ...line, ...patch } : line));
+  const getDispatchesForPO = (poId: string) => eligibleForSelection.filter(dispatch => dispatch.purchaseOrder?.id === poId);
   const getRemainingReturnable = (dispatchId: string, batchId: string) => {
     const selected = dispatches.find(dispatch => dispatch.id === dispatchId);
     if (!selected?.purchaseOrder || !selected.destinationWarehouseId) return 0;
-    const deliveredQuantity = dispatches
-      .filter(dispatch =>
-        dispatch.status === "DELIVERED" &&
-        dispatch.purchaseOrder?.id === selected.purchaseOrder?.id &&
-        dispatch.destinationWarehouseId === selected.destinationWarehouseId
-      )
-      .reduce((sum, dispatch) => sum + dispatch.items
-        .filter(item => item.batchId === batchId)
-        .reduce((lineTotal, item) => lineTotal + item.quantity, 0), 0);
-    const reserved = returns
-      .filter(record =>
-        record.dispatch?.purchaseOrder?.id === selected.purchaseOrder?.id &&
-        record.sourceWarehouseId === selected.destinationWarehouseId &&
-        record.status !== "REJECTED"
-      )
-      .reduce((sum, record) => sum + record.items
-        .filter(item => item.batchId === batchId)
-        .reduce((lineTotal, item) => {
-          if (record.status === "CANCELLED") return lineTotal + item.pickedUpQuantity;
-          if (record.status === "REQUESTED") return lineTotal + item.quantity;
-          if (record.status === "APPROVED") return lineTotal + Math.max(0, item.approvedQuantity - item.cancelledQuantity);
-          return lineTotal + item.pickedUpQuantity;
-        }, 0), 0);
-    return Math.max(0, deliveredQuantity - reserved);
+    const delivered = dispatches.filter(dispatch => dispatch.status === "DELIVERED" && dispatch.purchaseOrder?.id === selected.purchaseOrder?.id && dispatch.destinationWarehouseId === selected.destinationWarehouseId)
+      .reduce((sum, dispatch) => sum + dispatch.items.filter(item => item.batchId === batchId).reduce((v, item) => v + item.quantity, 0), 0);
+    const reserved = returns.reduce((sum, record) => {
+      if (record.sellerCompanyId !== selected.purchaseOrder?.sellerCompanyId || record.sourceWarehouseId !== selected.destinationWarehouseId || record.status === "REJECTED") return sum;
+      return sum + record.items.filter(item => item.batchId === batchId && item.dispatch?.purchaseOrder?.id === selected.purchaseOrder?.id).reduce((v, item) => {
+        if (record.status === "CANCELLED") return v + item.pickedUpQuantity;
+        if (record.status === "REQUESTED") return v + item.quantity;
+        if (record.status === "APPROVED") return v + Math.max(0, item.approvedQuantity - item.cancelledQuantity);
+        return v + item.pickedUpQuantity;
+      }, 0);
+    }, 0);
+    return Math.max(0, delivered - reserved);
   };
-
-  const getSelectableBatchItems = (dispatch: ReturnDispatch) => {
-    if (!dispatch.purchaseOrder || !dispatch.destinationWarehouseId) return [];
+  const getSelectableBatchItems = (poId: string) => {
+    const rows = getDispatchesForPO(poId);
     const batches = new Map<string, ReturnDispatch["items"][number]>();
-    dispatches
-      .filter(row =>
-        row.status === "DELIVERED" &&
-        row.purchaseOrder?.id === dispatch.purchaseOrder?.id &&
-        row.destinationWarehouseId === dispatch.destinationWarehouseId
-      )
-      .forEach(row => row.items.forEach(item => {
-        if (!batches.has(item.batchId)) batches.set(item.batchId, item);
-      }));
-    return Array.from(batches.values()).filter(item =>
-      getRemainingReturnable(dispatch.id, item.batchId) > 0
-    );
+    rows.forEach(dispatch => dispatch.items.forEach(item => { if (!batches.has(item.batchId)) batches.set(item.batchId, item); }));
+    return Array.from(batches.values()).filter(item => {
+      const dispatch = rows.find(row => row.items.some(line => line.batchId === item.batchId));
+      return Boolean(dispatch && getRemainingReturnable(dispatch.id, item.batchId) > 0);
+    });
   };
-
-  const selectableBatchItems = useMemo(
-    () => selectedDispatch ? getSelectableBatchItems(selectedDispatch) : [],
-    [dispatches, selectedDispatch, returns]
-  );
-  const canContinueCreate = Boolean(selectedDispatch && draftLines.length > 0 &&
-    draftLines.every(line => line.batchId && Number.isInteger(Number(line.quantity)) &&
-      Number(line.quantity) > 0 &&
-      Number(line.quantity) <= getRemainingReturnable(selectedDispatch.id, line.batchId)) &&
-    new Set(draftLines.map(line => line.batchId)).size === draftLines.length);
+  const getDeliveredForPO = (poId: string, batchId: string) => getDispatchesForPO(poId).reduce((sum, dispatch) => sum + dispatch.items.filter(item => item.batchId === batchId).reduce((v, item) => v + item.quantity, 0), 0);
+  const canContinueCreate = Boolean(selectedSupplierId && selectedSourceWarehouseId && draftLines.length > 0 && draftLines.every(line => {
+    const available = line.dispatchId && line.batchId ? getRemainingReturnable(line.dispatchId, line.batchId) : 0;
+    return line.purchaseOrderId && line.dispatchId && line.batchId && Number.isInteger(Number(line.quantity)) && Number(line.quantity) > 0 && Number(line.quantity) <= available;
+  }));
 
   if (showCreate) {
     return (
@@ -374,42 +337,26 @@ function ReturnManagement() {
         </div>
         {createStep === 1 ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <label className="mb-2 block text-sm font-semibold text-slate-700">Purchase Order ID</label>
-            <select value={selectedDispatch?.purchaseOrder?.id || ""} onChange={e => {
-              const found=purchaseOrderOptions.find(d=>d.purchaseOrder?.id===e.target.value);
-              setSelectedDispatchId(found?.id || "");
-              setDraftLines(found ? [{batchId:"",quantity:"",reason:"OTHER"}] : []);
-            }} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm focus:border-blue-500 focus:outline-none">
-              <option value="">Select Purchase Order</option>
-              {purchaseOrderOptions.map(d=><option key={d.purchaseOrder!.id} value={d.purchaseOrder!.id}>{d.purchaseOrder?.orderNumber || d.purchaseOrder!.id} — {d.purchaseOrder?.sellerCompany?.companyName || "Supplier"} — {dateText(d.deliveredAt)}</option>)}
-            </select>
-            {purchaseOrderOptions.length===0 && <p className="mt-2 text-sm text-amber-700">No delivered Purchase Orders are available for return.</p>}
-            {selectedDispatch && <>
-              <div className="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">Return source warehouse: <strong>{selectedDispatch.destinationWarehouse?.warehouseName || "Original receiving warehouse"}</strong></div>
-              <div className="mt-6"><h2 className="font-bold text-slate-900">Medicines to return</h2><p className="text-sm text-slate-500">Choose a medicine and batch separately for every row.</p></div>
-              <div className="mt-3 max-h-[420px] overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200">
-                <table className="w-full table-fixed text-left text-xs sm:text-sm">
-                  <colgroup><col className="w-[36%]"/><col className="w-[12%]"/><col className="w-[13%]"/><col className="w-[24%]"/><col className="w-[15%]"/></colgroup>
-                  <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500"><tr><th className="px-2 py-3 sm:px-4">Medicine / Batch</th><th className="px-2 py-3 sm:px-4">Delivered</th><th className="px-2 py-3 sm:px-4">Available</th><th className="px-2 py-3 sm:px-4">Return Qty</th><th className="px-2 py-3 sm:px-4">Reason</th></tr></thead>
-                  <tbody className="divide-y divide-slate-100">{draftLines.map((line,index)=>{
-                    const remaining=line.batchId ? getRemainingReturnable(selectedDispatch.id,line.batchId) : 0;
-                    const used=new Set(draftLines.filter((_,i)=>i!==index).map(x=>x.batchId));
-                    return <tr key={index}>
-                      <td className="px-2 py-3 sm:px-4"><select value={line.batchId} onChange={e=>updateDraft(index,{batchId:e.target.value,quantity:""})} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm">
-                        <option value="">Select medicine / batch</option>
-                        {selectableBatchItems.map(item=><option key={item.batchId} value={item.batchId} disabled={used.has(item.batchId)}>{item.batch?.medicine?.medicineName||"Medicine"} {item.batch?.medicine?.strength||""} — {item.batch?.batchNumber||item.batchId.slice(0,8)}</option>)}
-                      </select></td>
-                      <td className="px-2 py-3 sm:px-4">{line.batchId ? getTotalDeliveredForPO(selectedDispatch.id,line.batchId) : "—"}</td>
-                      <td className="px-2 py-3 font-semibold text-emerald-700 sm:px-4">{line.batchId ? getRemainingReturnable(selectedDispatch.id,line.batchId) : "—"}</td>
-                      <td className="px-2 py-3 sm:px-4"><input type="number" min="1" max={remaining} value={line.quantity} onChange={e=>updateDraft(index,{quantity:e.target.value})} placeholder="Enter qty" disabled={!line.batchId} className="w-full min-w-0 rounded-lg border border-slate-200 px-2 py-2 disabled:bg-slate-50"/></td>
-                      <td className="px-2 py-3 sm:px-4"><div className="flex items-center gap-1"><select value={line.reason} onChange={e=>updateDraft(index,{reason:e.target.value as ReturnReason})} className="w-full min-w-0 rounded-lg border border-slate-200 px-1 py-2 text-xs sm:text-sm">{Object.entries(reasonLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><button type="button" onClick={()=>setDraftLines(previous=>previous.filter((_,i)=>i!==index))} aria-label="Remove medicine row" className="shrink-0 px-1 font-bold text-rose-600">×</button></div></td>
-                    </tr>;
-                  })}
-                  {draftLines.length===0&&<tr><td colSpan={5} className="px-4 py-10 text-center text-slate-500">No medicine rows. Add a medicine below.</td></tr>}</tbody>
-                </table>
-              </div>
+            <label className="mb-2 block text-sm font-semibold text-slate-700">Supplier</label>
+            <select value={selectedSupplierId} onChange={e=>{setSelectedSupplierId(e.target.value);setSelectedSourceWarehouseId("");setDraftLines([]);}} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">Select supplier</option>{supplierOptions.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>
+            {selectedSupplierId && <>
+              <label className="mb-2 mt-4 block text-sm font-semibold text-slate-700">Source warehouse</label>
+              <select value={selectedSourceWarehouseId} onChange={e=>{setSelectedSourceWarehouseId(e.target.value);setDraftLines([]);}} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">Select source warehouse</option>{Array.from(new Map(eligibleDispatches.filter(d=>d.purchaseOrder?.sellerCompanyId===selectedSupplierId).map(d=>[d.destinationWarehouseId,d.destinationWarehouse])).entries()).map(([id,w])=><option key={id} value={id}>{w?.warehouseName||"Warehouse"}</option>)}</select>
+            </>}
+            {selectedSupplierId && selectedSourceWarehouseId && <>
+              <div className="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">All return items must belong to this supplier and source warehouse. You can add items from multiple delivered purchase orders.</div>
+              <div className="mt-6"><h2 className="font-bold text-slate-900">Medicines to return</h2><p className="text-sm text-slate-500">Each row has its own PO and batch. Medicine options are filtered by the selected PO.</p></div>
+              <div className="mt-3 max-h-[480px] overflow-auto rounded-xl border border-slate-200"><table className="w-full min-w-[900px] text-left text-xs sm:text-sm"><thead className="sticky top-0 bg-slate-50 text-slate-500"><tr><th className="px-3 py-3">Purchase Order</th><th className="px-3 py-3">Medicine / Batch</th><th className="px-3 py-3">Delivered</th><th className="px-3 py-3">Available</th><th className="px-3 py-3">Return Qty</th><th className="px-3 py-3">Reason</th></tr></thead><tbody className="divide-y divide-slate-100">
+                {draftLines.map((line,index)=>{const options=line.purchaseOrderId?getSelectableBatchItems(line.purchaseOrderId):[];const available=line.dispatchId&&line.batchId?getRemainingReturnable(line.dispatchId,line.batchId):0;const used=new Set(draftLines.filter((_,i)=>i!==index).map(row=>row.purchaseOrderId+"|"+row.batchId));return <tr key={index}>
+                  <td className="px-3 py-3"><select value={line.purchaseOrderId} onChange={e=>{const po=e.target.value;const first=getDispatchesForPO(po)[0];updateDraft(index,{purchaseOrderId:po,dispatchId:first?.id||"",batchId:"",quantity:""});}} className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2"><option value="">Select PO</option>{purchaseOrderOptions.map(d=><option key={d.purchaseOrder!.id} value={d.purchaseOrder!.id}>{d.purchaseOrder?.orderNumber||d.purchaseOrder!.id}</option>)}</select></td>
+                  <td className="px-3 py-3"><select value={line.batchId} disabled={!line.purchaseOrderId} onChange={e=>{const batch=e.target.value;const dispatch=getDispatchesForPO(line.purchaseOrderId).find(d=>d.items.some(item=>item.batchId===batch));updateDraft(index,{batchId:batch,dispatchId:dispatch?.id||"",quantity:""});}} className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 disabled:bg-slate-50"><option value="">Select medicine / batch</option>{options.map(item=><option key={item.batchId} value={item.batchId} disabled={used.has(line.purchaseOrderId+"|"+item.batchId)}>{item.batch?.medicine?.medicineName||"Medicine"} {item.batch?.medicine?.strength||""} — {item.batch?.batchNumber||item.batchId.slice(0,8)}</option>)}</select></td>
+                  <td className="px-3 py-3">{line.batchId?getDeliveredForPO(line.purchaseOrderId,line.batchId):"—"}</td><td className="px-3 py-3 font-semibold text-emerald-700">{line.batchId?available:"—"}</td>
+                  <td className="px-3 py-3"><input type="number" min="1" max={available} value={line.quantity} disabled={!line.batchId} onChange={e=>updateDraft(index,{quantity:e.target.value})} className="w-24 rounded-lg border border-slate-200 px-2 py-2 disabled:bg-slate-50" placeholder="Qty"/></td>
+                  <td className="px-3 py-3"><div className="flex items-center gap-1"><select value={line.reason} onChange={e=>updateDraft(index,{reason:e.target.value as ReturnReason})} className="rounded-lg border border-slate-200 px-2 py-2">{Object.entries(reasonLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><button type="button" onClick={()=>setDraftLines(rows=>rows.filter((_,i)=>i!==index))} className="px-1 font-bold text-rose-600">×</button></div></td>
+                </tr>;})}
+                {draftLines.length===0&&<tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">No medicine rows. Add a medicine below.</td></tr>}
+              </tbody></table></div>
               <div className="mt-3 flex justify-end"><button type="button" onClick={addDraftLine} className="inline-flex items-center gap-2 rounded-lg border border-blue-200 px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50"><Plus size={16}/>Add Medicine</button></div>
-              <p className="mt-2 text-xs text-slate-500">Only delivered batches from this Purchase Order can be returned. Each batch can be selected once in this request.</p>
             </>}
             <div className="mt-6 flex justify-end"><button disabled={!canContinueCreate} onClick={()=>{setError("");setCreateStep(2);}} className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-bold text-white disabled:opacity-40">Next: Verify Request</button></div>
           </section>
@@ -421,12 +368,12 @@ function ReturnManagement() {
                 <Info label="Return ID" value="Generated automatically on submission"/>
                 <Info label="Request Date" value={new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})}/>
                 <Info label="Requested By" value={String(displayedUser)}/>
-                <Info label="Purchase Order" value={selectedDispatch?.purchaseOrder?.orderNumber || "—"}/>
+                <Info label="Supplier" value={supplierOptions.find(s=>s.id===selectedSupplierId)?.name||"—"}/><Info label="Purchase Orders" value={String(new Set(draftLines.map(line=>line.purchaseOrderId)).size)}/><Info label="Source Warehouse" value={warehouses.find(w=>w.id===selectedSourceWarehouseId)?.warehouseName||"—"}/>
                 <Info label="Company" value={String(loggedInUser.companyName || loggedInUser.company?.companyName || "Current company")}/>
                 <Info label="Role" value={pretty(String(loggedInUser.role || ""))}/>
               </div>
               <h3 className="mb-3 mt-6 font-bold text-slate-900">Verify medicines</h3>
-              <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-slate-500"><tr><th className="px-3 py-3">Medicine / Batch</th><th className="px-3 py-3">Quantity</th><th className="px-3 py-3">Reason</th></tr></thead><tbody className="divide-y divide-slate-100">{draftLines.map((line,index)=>{const item=selectableBatchItems.find(entry=>entry.batchId===line.batchId);return <tr key={index}><td className="px-3 py-3">{item?.batch?.medicine?.medicineName || "Medicine"} {item?.batch?.medicine?.strength || ""} — {item?.batch?.batchNumber || line.batchId}</td><td className="px-3 py-3">{line.quantity}</td><td className="px-3 py-3">{reasonLabels[line.reason]}</td></tr>;})}</tbody></table></div>
+              <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-slate-500"><tr><th className="px-3 py-3">Purchase Order</th><th className="px-3 py-3">Medicine / Batch</th><th className="px-3 py-3">Quantity</th><th className="px-3 py-3">Reason</th></tr></thead><tbody className="divide-y divide-slate-100">{draftLines.map((line,index)=>{const item=getSelectableBatchItems(line.purchaseOrderId).find(entry=>entry.batchId===line.batchId);const po=getDispatchesForPO(line.purchaseOrderId)[0]?.purchaseOrder;return <tr key={index}><td className="px-3 py-3">{po?.orderNumber||"—"}</td><td className="px-3 py-3">{item?.batch?.medicine?.medicineName||"Medicine"} {item?.batch?.medicine?.strength||""} — {item?.batch?.batchNumber||line.batchId}</td><td className="px-3 py-3">{line.quantity}</td><td className="px-3 py-3">{reasonLabels[line.reason]}</td></tr>;})}</tbody></table></div>
               <label className="mb-2 mt-6 block text-sm font-semibold text-slate-700">Description / Notes for this return request</label>
               <textarea rows={4} value={createNotes} onChange={e=>setCreateNotes(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-3 text-sm focus:border-blue-500 focus:outline-none" placeholder="Add a common description for the entire return request..."/>
             </section>
@@ -514,7 +461,7 @@ function ReturnManagement() {
                   <tr key={record.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-4">
                       <p className="font-bold text-slate-800">{record.returnNumber}</p>
-                      <p className="mt-1 text-xs text-slate-500">PO: {record.dispatch?.purchaseOrder?.orderNumber || "—"}</p>
+                      <p className="mt-1 text-xs text-slate-500">{record.items.length} item(s) · {new Set(record.items.map(item=>item.dispatch?.purchaseOrder?.id).filter(Boolean)).size} PO(s)</p>
                     </td>
                     <td className="px-5 py-4">
                       <p className="font-medium text-slate-800">{isBuyer(record) ? record.sellerCompany?.companyName : record.buyerCompany?.companyName}</p>
@@ -550,7 +497,7 @@ function ReturnManagement() {
               <Info label="Buyer" value={activeReturn.buyerCompany?.companyName || "—"} />
               <Info label="Seller" value={activeReturn.sellerCompany?.companyName || "—"} />
               <Info label="Current status" value={pretty(activeReturn.status)} />
-              <Info label="Original PO" value={activeReturn.dispatch?.purchaseOrder?.orderNumber || "—"} />
+              <Info label="Return ID" value={activeReturn.returnNumber} />
               <Info label="Requested on" value={dateText(activeReturn.createdAt)} />
               <Info label="Return items" value={String(activeReturn.items.length)} />
             </div>
@@ -574,11 +521,11 @@ function ReturnManagement() {
                 <p className="text-xs text-slate-500">Accept or reject each item as a whole. Accepted items proceed to pickup; rejected items are excluded.</p>
                 {activeReturn.items.map(item => {
                   const decision = reviewDecisions[item.id];
-                  const deliveredLine = activeReturn.dispatch?.items?.find(line => line.batchId === item.batchId);
+                  const deliveredLine = item.dispatch?.items?.find(line => line.batchId === item.batchId);
                   return <div key={item.id} className="space-y-3 rounded-lg border border-slate-200 p-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div><p className="text-sm font-semibold text-slate-800">{medicineName(item)}</p><p className="text-xs text-slate-500">Batch: {item.batch?.batchNumber || item.batchId} · Requested: {item.quantity} · {reasonLabels[item.reason]}</p>
-                        <p className="mt-1 text-xs text-slate-500">PO: {activeReturn.dispatch?.purchaseOrder?.orderNumber || "—"} · Dispatch: {activeReturn.dispatch?.id || activeReturn.dispatchId} · Delivered: {dateText(activeReturn.dispatch?.deliveredAt)} · Original delivered qty for this batch: {deliveredLine?.quantity ?? "—"}</p>
+                        <p className="mt-1 text-xs text-slate-500">PO: {item.dispatch?.purchaseOrder?.orderNumber || "—"} · Dispatch: {item.dispatch?.id || item.dispatchId} · Delivered: {dateText(item.dispatch?.deliveredAt)} · Original delivered qty for this batch: {deliveredLine?.quantity ?? "—"}</p>
                       </div>
                       <div className="flex gap-2">
                         <button type="button" onClick={() => setReviewDecisions(prev => ({ ...prev, [item.id]: "ACCEPT" }))} className={`rounded-lg px-3 py-2 text-xs font-bold ${decision === "ACCEPT" ? "bg-emerald-600 text-white" : "border border-slate-200 text-slate-600"}`}>Accept</button>
