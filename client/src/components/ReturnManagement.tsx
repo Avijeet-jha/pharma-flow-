@@ -392,7 +392,6 @@ function ReturnManagement() {
                   <tbody className="divide-y divide-slate-100">{draftLines.map((line,index)=>{
                     const remaining=getDraftAvailable(line.batchId);
                     const used=new Set(draftLines.filter((_,i)=>i!==index).map(x=>x.batchId));
-                    const batch=selectableBatchItems.find(item=>item.batchId===line.batchId);
                     return <tr key={index}>
                       <td className="px-2 py-3 sm:px-4"><select value={line.batchId} onChange={e=>updateDraft(index,{batchId:e.target.value,quantity:""})} className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs sm:text-sm">
                         <option value="">Select medicine / batch</option>
