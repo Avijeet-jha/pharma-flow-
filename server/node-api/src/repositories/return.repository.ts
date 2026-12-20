@@ -103,6 +103,13 @@ const returnDetails = {
       purchaseOrder: true,
       sourceWarehouse: true,
       destinationWarehouse: true,
+      items: {
+        include: {
+          batch: {
+            include: { medicine: true },
+          },
+        },
+      },
     },
   },
   items: {
